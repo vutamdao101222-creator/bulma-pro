@@ -1,0 +1,12 @@
+{
+  "domain": "mi_airpurifier_local",
+  "name": "Mi Smart Air Purifier (Local)",
+  "codeowners": ["@niikhill"],
+  "config_flow": true,
+  "documentation": "https://github.com/niikhill/mi_airpurifier_local",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/niikhill/mi_airpurifier_local/issues",
+  "requirements": ["cryptography>=41.0.0"],
+  "version": "1.0.0"
+}

@@ -1,0 +1,12 @@
+apscheduler>=3.10,<4
+bleak>=0.22
+cryptography>=42
+fastapi>=0.115
+psutil>=6.0
+pydantic-settings>=2.6
+zeroconf>=0.140
+uvicorn[standard]>=0.32
+
+# Test tooling
+pytest>=8
+pytest-asyncio>=0.24

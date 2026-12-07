@@ -1,0 +1,44 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Select Mi Air Purifier",
+        "description": "Choose a discovered device on your local network or configure manually.",
+        "data": {
+          "device": "Discovered Device"
+        }
+      },
+      "manual": {
+        "title": "Connect to Mi Smart Air Purifier (Local)",
+        "description": "Enter the local IP address and 32-character hexadecimal token of your air purifier.",
+        "data": {
+          "host": "IP Address",
+          "token": "Device Token (32-character hex)",
+          "name": "Integration Name",
+          "port": "UDP Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the device. Please verify the IP address and network connectivity.",
+      "invalid_auth": "Invalid token. Please ensure the token is correct.",
+      "invalid_token_length": "Token must be exactly 32 characters long.",
+      "invalid_token_hex": "Token must be a valid hexadecimal string.",
+      "unknown": "An unexpected error occurred."
+    },
+    "abort": {
+      "already_configured": "Device is already configured in Home Assistant."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Mi Smart Air Purifier Options",
+        "description": "Configure local polling interval.",
+        "data": {
+          "scan_interval": "Polling Interval (seconds)"
+        }
+      }
+    }
+  }
+}
