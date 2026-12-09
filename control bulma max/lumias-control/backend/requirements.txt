@@ -6,6 +6,7 @@ psutil>=6.0
 pydantic-settings>=2.6
 zeroconf>=0.140
 uvicorn[standard]>=0.32
+pyserial>=3.5
 
 # Test tooling
 pytest>=8

@@ -86,6 +86,32 @@ Wi-Fi are still separate hardening tasks.
 The frontend shows only hosts observed by the backend scan; it does not
 fabricate a Lumias device when the MIoT hello packet is absent.
 
+### Importing a Xiaomi Cloud Tokens Extractor result
+
+The repository also contains `Xiaomi-cloud-tokens-extractor-master`. Run that
+tool separately with the Xiaomi account/QR flow, find the device whose model
+is `nwt.airp.lusair`, and copy its `ID`, `IP` and 32-character `TOKEN` into
+the **Điều khiển Bulma Max qua Wi-Fi** panel. The app stores the token with
+Windows DPAPI and immediately verifies `miIO.info` plus a property read over
+UDP port `54321`. The extractor is only needed to obtain the initial token;
+normal control then stays on the local network.
+
+For `nwt.airp.lusair`, the verified MIoT service is `siid=2`: `piid=1`
+power, `piid=2` fault, `piid=3` mode (`0` auto, `1` sleep, `2` fan), and
+`piid=4` fan level (`1` low, `2` medium, `3` high). The public spec does not
+expose PM, VOC, filter-life, indicator-light, or child-lock properties for this
+model, so the LAN adapter does not send those requests.
+
+Example from PowerShell:
+
+```powershell
+cd ..\Xiaomi-cloud-tokens-extractor-master
+..\lumias-control\.venv\Scripts\python.exe token_extractor.py -o token-output.json
+```
+
+The extractor's `-o` file contains the device ID, IP and token; keep it local
+and delete it after importing the values into the dashboard.
+
 ## Authentication model
 
 The web app does not ask for a Xiaomi account. MIoT LAN packets are encrypted
@@ -103,3 +129,30 @@ LUMIAS_DEVICE_TOKEN=
 The current probe intentionally redacts token material. Discovery alone is not
 proof that reads or writes work; the next checkpoint must verify a real read,
 then a real command followed by a fresh read.
+
+## Tuya MCU UART control
+
+The supplied `mcu_sdk_空气净化器_20251017` is a Tuya MCU UART SDK, not a
+replacement for the MIoT LAN protocol. It identifies this purifier as PID
+`kjdc8w8kdhqjwyym` and documents a 9600-8-N-1 `0x55AA` link. The dashboard now
+supports both paths:
+
+- MIoT LAN control, when the purifier exposes a usable local token;
+- direct Tuya UART control, when a Windows USB-TTL adapter is connected to the
+  purifier MCU UART.
+
+For UART control, use a 3.3 V TTL adapter, connect TX to RX, RX to TX and GND
+to GND, then select the COM port in **Điều khiển Tuya UART**. Do not connect a
+5 V UART signal or power the purifier from the adapter. The backend sends the
+documented DP control frame (`0x06`) and immediately queries status (`0x08`);
+it reports a command as successful only after a DP status frame (`0x07`) proves
+the requested value.
+
+The documented writable functions are: power, `auto/sleep/normal` mode,
+`low/med/high` fan speed, child lock and indicator light. PM2.5, filter life,
+air quality, fault bitmap, VOC and auto-off are read-only status values.
+
+If the COM port opens but status times out, stop sending commands and verify
+the physical UART pins, common ground, 3.3 V level, baud rate and that the
+adapter is connected to the MCU side of the Tuya UART link. The WBR3 Wi-Fi
+module itself does not turn this UART frame protocol into a network API.

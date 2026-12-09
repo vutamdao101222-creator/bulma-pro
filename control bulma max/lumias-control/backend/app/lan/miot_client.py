@@ -70,11 +70,19 @@ class MiotLanClient:
     def _request_sync(self, packet: bytes) -> dict[str, Any]:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.settimeout(self.timeout)
-            sock.sendto(packet, (self.ip, MIOT_PORT))
-            try:
-                response, _ = sock.recvfrom(8192)
-            except TimeoutError as exc:
-                raise ReadTimeoutError("device did not answer before timeout") from exc
+            response = None
+            for attempt in range(3):
+                sock.sendto(packet, (self.ip, MIOT_PORT))
+                try:
+                    response, _ = sock.recvfrom(8192)
+                    break
+                except TimeoutError as exc:
+                    if attempt == 2:
+                        raise ReadTimeoutError(
+                            "device did not answer after 3 attempts"
+                        ) from exc
+            if response is None:
+                raise ReadTimeoutError("device did not answer before timeout")
         if len(response) >= 16:
             self.device_stamp = struct.unpack(">I", response[12:16])[0]
             self._stamp_received_at = time.monotonic()

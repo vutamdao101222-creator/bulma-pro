@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { BleStatusResponse, BluetoothResponse, DeviceStatusResponse, DeviceWriteResponse, PairingResponse, PairingStatusResponse, ScanResponse, WifiNetworksResponse } from '../types'
+import type { BleStatusResponse, BluetoothResponse, DeviceStatusResponse, DeviceWriteResponse, LabDiagnoseResponse, PairingResponse, PairingStatusResponse, ScanResponse, UartPort, UartResponse, WifiNetworksResponse, XiaomiTokenImportResponse } from '../types'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000',
@@ -81,5 +81,50 @@ export async function getSavedDevice(): Promise<DeviceStatusResponse> {
 
 export async function writeDeviceProperty(name: string, value: unknown): Promise<DeviceWriteResponse> {
   const response = await api.post<DeviceWriteResponse>('/api/device/property', { name, value })
+  return response.data
+}
+
+export async function runLabDiagnose(writeTest = false): Promise<LabDiagnoseResponse> {
+  const response = await api.post<LabDiagnoseResponse>('/api/device/lab-diagnose', { write_test: writeTest })
+  return response.data
+}
+
+export async function importXiaomiToken(ip: string, deviceId: string, token: string, model = 'nwt.airp.lusair'): Promise<XiaomiTokenImportResponse> {
+  const response = await api.post<XiaomiTokenImportResponse>('/api/device/import-xiaomi-token', {
+    ip,
+    device_id: deviceId,
+    token,
+    model,
+  })
+  return response.data
+}
+
+export async function getUartPorts(): Promise<{ success: boolean; data: UartPort[]; error: string | null }> {
+  const response = await api.get('/api/uart/ports')
+  return response.data
+}
+
+export async function getUartConfig(): Promise<UartResponse> {
+  const response = await api.get<UartResponse>('/api/uart/config')
+  return response.data
+}
+
+export async function connectUart(port: string): Promise<UartResponse> {
+  const response = await api.post<UartResponse>('/api/uart/connect', { port, baudrate: 9600, timeout: 2 })
+  return response.data
+}
+
+export async function disconnectUart(): Promise<UartResponse> {
+  const response = await api.post<UartResponse>('/api/uart/disconnect')
+  return response.data
+}
+
+export async function getUartStatus(): Promise<UartResponse> {
+  const response = await api.get<UartResponse>('/api/uart/status')
+  return response.data
+}
+
+export async function writeUartProperty(name: string, value: unknown): Promise<UartResponse> {
+  const response = await api.post<UartResponse>('/api/uart/property', { name, value })
   return response.data
 }

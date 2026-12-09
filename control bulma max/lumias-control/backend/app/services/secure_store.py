@@ -55,10 +55,14 @@ def _unprotect(data: bytes) -> bytes:
 
 
 def _store_path() -> Path:
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if not local_app_data:
-        raise RuntimeError("LOCALAPPDATA is not available")
-    directory = Path(local_app_data) / "LumiasControl"
+    configured_dir = os.environ.get("LUMIAS_DATA_DIR")
+    if configured_dir:
+        directory = Path(configured_dir)
+    else:
+        # Keep the encrypted store beside this checkout by default. This also
+        # works when the dev server is launched from a restricted shell that
+        # cannot create folders below LOCALAPPDATA.
+        directory = Path(__file__).resolve().parents[3] / ".data"
     directory.mkdir(parents=True, exist_ok=True)
     return directory / "device.dpapi"
 

@@ -183,3 +183,55 @@ export type DeviceWriteResponse = {
   data: { requested: unknown; verified: boolean; value?: unknown } | null
   error: string | null
 }
+
+export type LabDiagnoseResponse = {
+  success: boolean
+  connection: string
+  data: {
+    ip: string
+    device_id: string
+    attempts: Array<{
+      token_source: string
+      checks: Array<Record<string, unknown>>
+      idempotent_write: Record<string, unknown>
+    }>
+  } | null
+  error: string | null
+}
+
+export type XiaomiTokenImportResponse = {
+  success: boolean
+  connection: string
+  data: DeviceStatus | null
+  error: string | null
+}
+
+export type UartPort = {
+  device: string
+  description: string
+  manufacturer: string | null
+  serial_number: string | null
+}
+
+export type UartConfig = {
+  configured: boolean
+  port: string | null
+  baudrate: number
+  timeout: number
+  state?: Record<string, unknown>
+  verified?: boolean
+  datapoints?: Array<{
+    name: string
+    dpid: number
+    data_type: number
+    writable: boolean
+    values: string[]
+  }>
+}
+
+export type UartResponse = {
+  success: boolean
+  connection: string
+  data: UartConfig & { requested?: unknown; value?: unknown }
+  error: string | null
+}

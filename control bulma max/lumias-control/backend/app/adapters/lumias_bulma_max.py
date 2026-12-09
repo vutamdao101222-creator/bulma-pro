@@ -27,12 +27,6 @@ PROPERTY_MAP: dict[str, tuple[int, int]] = {
     "fault": (2, 2),
     "mode": (2, 3),
     "fan_level": (2, 4),
-    "air_quality": (3, 1),
-    "pm1": (3, 2),
-    "indicator_light": (4, 1),
-    "physical_controls_locked": (5, 1),
-    "voc": (6, 1),
-    "filter_life": (6, 2),
 }
 
 
@@ -134,3 +128,84 @@ class LumiasBulmaMaxAdapter:
                 f"command response did not verify requested value for {name}"
             )
         return {"requested": value, "verified": True, "value": values[0]["value"]}
+
+    async def lab_probe(self, *, write_test: bool = False) -> dict[str, Any]:
+        """Run a bounded, read-only compatibility probe for this model.
+
+        Xiaomi Home has more than one local MIoT path across firmware
+        generations.  This deliberately tests only the known read methods;
+        the optional write test is idempotent and writes the current power
+        value back, so it cannot intentionally toggle the purifier.
+        """
+
+        checks: list[dict[str, Any]] = []
+        property_params = [
+            {
+                "did": self.credentials.device_id,
+                "siid": siid,
+                "piid": piid,
+            }
+            for siid, piid in PROPERTY_MAP.values()
+        ]
+        async with self._lock:
+            for method, params in (
+                ("miIO.info", []),
+                ("get_properties", property_params),
+                # Some older MIoT bridges expose the legacy property method.
+                ("get_prop", ["power", "mode", "fan_level"]),
+            ):
+                try:
+                    response = await self.client.request(method, params)
+                    checks.append({"method": method, "ok": True, **_safe_response_summary(response)})
+                except Exception as exc:
+                    checks.append({
+                        "method": method,
+                        "ok": False,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc)[:180],
+                    })
+
+        write_check: dict[str, Any] = {"requested": write_test, "ok": False}
+        if write_test:
+            try:
+                state = await self.read_properties(["power"])
+                if "power" not in state:
+                    raise PropertyNotSupportedError("power read did not return a value")
+                write_check = {
+                    "requested": True,
+                    "ok": True,
+                    "result": await self.write_property("power", state["power"], verify=True),
+                }
+            except Exception as exc:
+                write_check = {
+                    "requested": True,
+                    "ok": False,
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:180],
+                }
+        return {"checks": checks, "idempotent_write": write_check}
+
+
+def _safe_response_summary(response: Any) -> dict[str, Any]:
+    """Summarize a device response without leaking token or Wi-Fi secrets."""
+
+    if not isinstance(response, dict):
+        return {"response_type": type(response).__name__}
+    summary: dict[str, Any] = {"code": response.get("code")}
+    result = response.get("result")
+    if isinstance(result, list):
+        summary["result_type"] = "list"
+        summary["result_length"] = len(result)
+        summary["item_codes"] = [
+            item.get("code") if isinstance(item, dict) else None for item in result
+        ]
+        summary["item_keys"] = [
+            sorted(str(key) for key in item.keys()) if isinstance(item, dict) else []
+            for item in result[:16]
+        ]
+    elif isinstance(result, dict):
+        summary["result_type"] = "object"
+        summary["result_keys"] = sorted(str(key) for key in result.keys())
+    else:
+        summary["result_type"] = type(result).__name__
+    return summary

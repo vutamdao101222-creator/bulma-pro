@@ -5,7 +5,7 @@ $FrontendScript = Join-Path $PSScriptRoot 'start-frontend.ps1'
 
 Start-Process powershell.exe -ArgumentList @(
     '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', $BackendScript
-)
+) -Verb RunAs
 Start-Process powershell.exe -ArgumentList @(
     '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', $FrontendScript
 )

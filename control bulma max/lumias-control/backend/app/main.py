@@ -11,6 +11,7 @@ from app.api.wifi import router as wifi_router
 from app.api.health import router as health_router
 from app.api.network import router as network_router
 from app.api.pairing import router as pairing_router
+from app.api.uart import router as uart_router
 from app.services.device_monitor import start_device_monitor, stop_device_monitor
 
 
@@ -38,3 +39,4 @@ app.include_router(ble_router)
 app.include_router(wifi_router)
 app.include_router(network_router)
 app.include_router(pairing_router)
+app.include_router(uart_router)

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.errors import ReadTimeoutError
+from app.adapters.lumias_bulma_max import LumiasBulmaMaxAdapter, LumiasCredentials
 from app.lan.miot_client import MiotLanClient
 from app.services.secure_store import save_device
 from app.services.wifi_scanner import classify_setup_ssid, get_wifi_status
@@ -222,6 +223,41 @@ async def probe_setup_device(
                     _session.token = reported_token.lower()
             _session.verification = "miot_info_ok"
             _session.stage = "ready_for_wifi"
+
+            # A successful miIO.info proves authentication, but not that this
+            # model accepts the MIoT property API. Perform a read-only control
+            # check while the AP token is still available; never return the
+            # token or any secret material to the browser.
+            try:
+                adapter = LumiasBulmaMaxAdapter(
+                    LumiasCredentials(
+                        ip=_session.device_ip,
+                        device_id=_session.device_id,
+                        token=_session.token,
+                        device_stamp=_session.device_stamp,
+                    )
+                )
+                state = await adapter.read_properties()
+                summary: dict[str, Any] = {
+                    "control_read_ok": True,
+                    "properties": sorted(key for key in state if not key.startswith("_")),
+                }
+                if "power" in state:
+                    # Idempotent write: keep the current power value and verify
+                    # the setter path without changing the purifier state.
+                    await adapter.write_property("power", state["power"], verify=True)
+                    summary["control_write_ok"] = True
+                    _session.verification = "miot_control_read_write_ok"
+                else:
+                    summary["control_write_ok"] = False
+                    _session.verification = "miot_control_read_ok"
+                _session.last_result_summary = summary
+            except Exception as control_exc:
+                _session.verification = f"miot_control_test_failed:{type(control_exc).__name__}"
+                _session.last_result_summary = {
+                    "control_read_ok": False,
+                    "error": type(control_exc).__name__,
+                }
         else:
             _session.verification = "miot_info_rejected"
             _session.stage = "token_captured_unverified"
@@ -238,7 +274,11 @@ async def probe_setup_device(
         "status": "ready" if _session.stage == "ready_for_wifi" else "unverified",
         "stage": _session.stage,
         "message": (
-            "Device answered and a local token was captured."
+            "Device answered and MIoT read/write control passed without Xiaomi Cloud."
+            if _session.verification == "miot_control_read_write_ok"
+            else "Device answered and the MIoT read test passed without Xiaomi Cloud."
+            if _session.verification == "miot_control_read_ok"
+            else "Device answered and a local token was captured."
             if _session.stage == "ready_for_wifi"
             else "A token was captured, but the device did not confirm miIO.info."
         ),

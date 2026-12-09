@@ -53,6 +53,16 @@ def scan_wifi_networks() -> dict[str, Any]:
 
     code, output = _run_netsh(["wlan", "show", "networks", "mode=bssid"])
     if code != 0:
+        lowered = output.lower()
+        if "location permission" in lowered or "requires elevation" in lowered:
+            return {
+                "status": "permission_required",
+                "networks": [],
+                "error": (
+                    "Windows đang chặn đọc danh sách Wi-Fi. Hãy bật Location services "
+                    "và chạy backend bằng PowerShell Administrator, rồi bấm Quét Wi-Fi lại."
+                ),
+            }
         return {"status": "error", "networks": [], "error": output}
 
     records: list[dict[str, Any]] = []

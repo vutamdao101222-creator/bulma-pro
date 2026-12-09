@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, ArrowRight, Bluetooth, CheckCircle2, Clock3, KeyRound, RefreshCw, Search, Shield, Wifi, XCircle } from 'lucide-react'
 import { DeviceCard } from '../components/DeviceCard'
+import { TuyaUartPanel } from '../components/TuyaUartPanel'
+import { XiaomiTokenPanel } from '../components/XiaomiTokenPanel'
 import { StatusPill } from '../components/StatusPill'
-import { checkHealth, connectWifi, getBleStatus, getDeviceStatus, getSavedDevice, getWifiNetworks, getWifiStatus, probePairing, provisionWifi, scanNetwork, startBleScan, stopBleScan, writeDeviceProperty } from '../services/api'
-import type { BleSnapshot, BluetoothDevice, DeviceStatus, LanDevice, PairingSession, ScanData, WifiNetwork, WifiStatus } from '../types'
+import { checkHealth, connectWifi, getBleStatus, getDeviceStatus, getSavedDevice, getWifiNetworks, getWifiStatus, probePairing, provisionWifi, runLabDiagnose, scanNetwork, startBleScan, stopBleScan, writeDeviceProperty } from '../services/api'
+import type { BleSnapshot, BluetoothDevice, DeviceStatus, LabDiagnoseResponse, LanDevice, PairingSession, ScanData, WifiNetwork, WifiStatus } from '../types'
 
 export function DashboardPage() {
   const [backendOnline, setBackendOnline] = useState(false)
@@ -26,6 +28,8 @@ export function DashboardPage() {
   const [device, setDevice] = useState<DeviceStatus | null>(null)
   const [deviceBusy, setDeviceBusy] = useState(false)
   const [deviceError, setDeviceError] = useState<string | null>(null)
+  const [labBusy, setLabBusy] = useState(false)
+  const [labResult, setLabResult] = useState<LabDiagnoseResponse | null>(null)
 
   useEffect(() => {
     void checkHealth().then(setBackendOnline)
@@ -105,6 +109,9 @@ export function DashboardPage() {
     setWifiError(null)
     try {
       const response = await getWifiNetworks()
+        if (response.data.status !== 'ok') {
+          throw new Error(response.data.error ?? 'Windows không cho phép đọc danh sách Wi-Fi')
+        }
       setWifiNetworks(response.data.networks)
     } catch (reason) {
       setWifiError(reason instanceof Error ? reason.message : 'Cannot scan Windows Wi-Fi networks')
@@ -154,6 +161,20 @@ export function DashboardPage() {
       setDeviceError(reason instanceof Error ? reason.message : 'Không thể gửi lệnh tới Bulma Max')
     } finally {
       setDeviceBusy(false)
+    }
+  }
+
+  async function handleLabDiagnose() {
+    setLabBusy(true)
+    setDeviceError(null)
+    try {
+      const response = await runLabDiagnose(false)
+      setLabResult(response)
+      if (!response.success && response.error) setDeviceError(response.error)
+    } catch (reason) {
+      setDeviceError(reason instanceof Error ? reason.message : 'Không thể chạy Lab probe')
+    } finally {
+      setLabBusy(false)
     }
   }
 
@@ -304,9 +325,10 @@ export function DashboardPage() {
         <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-panel">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><h2 className="text-lg font-bold">Bulma Max Control</h2><p className="mt-1 text-sm text-slate-500">Điều khiển trực tiếp qua LAN bằng token đã mã hóa trên Windows.</p></div>
-            <button type="button" onClick={() => void refreshDeviceStatus()} disabled={deviceBusy} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-teal hover:text-teal disabled:opacity-50"><RefreshCw size={15} />Đọc trạng thái</button>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void refreshDeviceStatus()} disabled={deviceBusy || labBusy} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-teal hover:text-teal disabled:opacity-50"><RefreshCw size={15} />Đọc trạng thái</button><button type="button" onClick={() => void handleLabDiagnose()} disabled={deviceBusy || labBusy || !device?.registered} className="inline-flex items-center gap-2 rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:border-amber-500 disabled:opacity-50"><Activity size={15} />{labBusy ? 'Đang probe…' : 'Lab probe LAN'}</button></div>
           </div>
           {deviceError && <p className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{deviceError}</p>}
+          {labResult && <details className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950"><summary className="cursor-pointer font-semibold">Kết quả Lab probe (không chứa token)</summary><pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap font-mono">{JSON.stringify(labResult, null, 2)}</pre></details>}
           {!device?.registered && <div className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-600">Chưa có thiết bị được lưu an toàn. Hoàn thành provisioning Wi-Fi một lần để đăng ký Bulma Max.</div>}
           {device?.registered && <div className="mt-5">
             <div className="grid gap-3 sm:grid-cols-4"><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">Thiết bị</p><p className="mt-2 text-sm font-semibold">{device.model ?? 'Lumias Bulma Max'}</p></div><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">LAN</p><p className="mt-2 text-sm font-semibold">{device.authenticated === false ? 'Tìm thấy / Chưa xác thực' : device.reachable ? 'Đã xác thực' : 'Offline'}</p></div><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">IP</p><p className="mt-2 font-mono text-sm font-semibold">{device.ip ?? 'Discovering'}</p></div><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">PM1</p><p className="mt-2 text-sm font-semibold">{String(device.state?.pm1 ?? '—')} µg/m³</p></div></div>
@@ -317,6 +339,10 @@ export function DashboardPage() {
         </section>
 
         <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-panel"><div className="flex items-center justify-between"><div><h2 className="text-lg font-bold">Bluetooth discovery</h2><p className="mt-1 text-sm text-slate-500">Optional BLE scan from this Windows computer. Discovery does not prove control support.</p></div><Bluetooth className="text-teal" size={21} /></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">Adapter</p><p className="mt-2 text-sm font-semibold">{ble?.adapter.adapter_present === true ? 'Detected' : ble?.adapter.adapter_present === false ? 'Not found' : 'Checking'}</p></div><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">Bluetooth</p><p className="mt-2 text-sm font-semibold">{ble?.adapter.bluetooth_enabled === true ? 'Enabled' : ble?.adapter.bluetooth_enabled === false ? 'Disabled' : 'Unknown'}</p></div><div className="rounded-xl bg-mist p-4"><p className="text-xs uppercase tracking-wide text-slate-500">Scan status</p><p className="mt-2 text-sm font-semibold">{ble?.status ?? 'idle'}{ble?.scanning ? ` · ${ble.duration}s` : ''}</p></div></div>{bluetoothError && <p className="mt-4 text-sm text-rose-700">{bluetoothError}</p>}{ble?.devices.length === 0 && ble?.status === 'completed' && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">No BLE advertisements were received. This does not prove the purifier has no Bluetooth; it may be Wi-Fi-only or not advertising.</p>}{(!ble || (ble.status === 'idle' && ble.devices.length === 0)) && <p className="mt-4 text-sm text-slate-500">No Bluetooth scan performed yet.</p>}{ble && ble.devices.length > 0 && <div className="mt-5 grid gap-3 md:grid-cols-2">{ble.devices.map((device: BluetoothDevice) => <div key={device.address} className={`rounded-xl border p-4 ${device.identification?.classification === 'possible_lumias' ? 'border-teal/30 bg-teal/5' : 'border-slate-200 bg-mist'}`}><div className="flex items-center justify-between gap-3"><p className="font-semibold">{device.name}</p>{device.identification?.classification === 'possible_lumias' && <span className="rounded-full bg-teal/10 px-2 py-1 text-xs font-semibold text-teal">Possible Lumias</span>}</div><p className="mt-2 font-mono text-xs text-slate-500">{device.address}</p><p className="mt-2 text-xs text-slate-500">RSSI: {device.rssi ?? 'unknown'} · {device.identification?.code ?? 'IDENTIFICATION_UNVERIFIED'}</p><p className="mt-2 text-xs text-slate-500">Manufacturer data: {Object.keys(device.manufacturer_data ?? {}).length} · Services: {device.service_uuids.length}</p><details className="mt-3 rounded-lg border border-slate-200 bg-white/70 p-3"><summary className="cursor-pointer text-xs font-semibold text-slate-600">Advertising details</summary><p className="mt-3 break-all font-mono text-[11px] text-slate-500">Manufacturer: {JSON.stringify(device.manufacturer_data ?? {})}</p><p className="mt-2 break-all font-mono text-[11px] text-slate-500">Service data: {JSON.stringify(device.service_data ?? {})}</p><p className="mt-2 break-all font-mono text-[11px] text-slate-500">Service UUIDs: {device.service_uuids.join(', ') || 'none'}</p><p className="mt-2 text-[11px] text-slate-500">Last seen: {device.last_seen ?? 'unknown'}</p></details></div>)}</div>}</section>
+
+        <TuyaUartPanel />
+
+        <XiaomiTokenPanel onImported={() => void refreshDeviceStatus()} />
 
         <section className="mt-12">
           <div className="flex items-end justify-between gap-4"><div><h2 className="text-2xl font-bold tracking-tight">Discovered devices</h2><p className="mt-1 text-sm text-slate-500">Only observed hosts are shown. Select a candidate to continue device setup.</p></div>{scan && <span className="text-sm text-slate-500">{scan.devices.length} host{scan.devices.length === 1 ? '' : 's'}</span>}</div>
