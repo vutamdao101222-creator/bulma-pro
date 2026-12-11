@@ -1,0 +1,135 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:b00d7a4a-1905-11f1-8001-000000000000",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-03-06T10:39:24+08:00",
+	"authors":[
+	{
+		"name":"com.tuya",
+		"email":"sec@tuya.com"
+	}],
+    "tools": [
+      {
+        "vendor": "Murphysec",
+        "name": "Murpuysec CycloneDX tools",
+        "version": "1.0.0"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "name": "keyjkajwawthq4f5",
+      "version": "3.1.69",
+      "bom-ref": "app-1",
+	  "hashes":[
+	  {"alg":"MD5","content":"b374b2b860f55dad03441bdea76f5393"
+	  }]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "cjson",
+      "version": "1.7.18",
+	  "publisher":"Dave Gamble",
+      "purl": "pkg:github/DaveGamble/cJSON@1.7.18",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "bom-ref": "pkg:github/DaveGamble/cJSON@1.7.18"
+    },
+    {
+      "type": "library",
+      "name": "mbedtls",
+      "version": "3.1.0",
+	  "publisher":"ARM",
+      "purl": "pkg:github/ARMmbed/mbedtls@3.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "bom-ref": "pkg:github/ARMmbed/mbedtls@3.1.0"
+    },
+	{
+      "type": "library",
+      "name": "hostapd",
+      "version": "2.5",
+	    "publisher":"Jouni Malinen",
+      "purl": "pkg:generic/hostapd@2.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "bom-ref": "pkg:generic/hostapd@2.5"
+    },
+	{
+      "type": "library",
+      "name": "lwip",
+      "version": "2.1.2",
+	  "publisher":"Adam Dunkels",
+      "purl": "pkg:generic/lwip@2.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "bom-ref": "pkg:generic/lwip@2.1.2"
+    },
+	{
+      "type": "library",
+      "name": "bluetooth",
+      "version": "1.5.0",
+	    "publisher":"Apache MyNewt NimBLE",
+      "purl": "pkg:github/apache/mynewt-nimble@1.5.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "bom-ref": "pkg:github/apache/mynewt-nimble@1.5.0"
+    },
+    {
+      "type": "library",
+      "name": "FreeRTOS",
+      "version": "10.0.1",
+	    "publisher":"Amazon Web Services",
+      "purl": "pkg:generic/freertos@10.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "bom-ref": "pkg:generic/freertos@10.0.1"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app-1",
+      "dependsOn": [
+        "pkg:github/DaveGamble/cJSON@1.7.18",
+        "pkg:github/ARMmbed/mbedtls@3.1.0",
+        "pkg:generic/hostapd@2.5",
+		    "pkg:generic/lwip@2.1.2",
+		    "pkg:github/apache/mynewt-nimble@1.5.0",
+		    "pkg:generic/freertos@10.0.1"
+      ]
+    }
+  ]
+}
