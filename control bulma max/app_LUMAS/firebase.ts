@@ -1,35 +1,49 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {FirebaseApp, getApp, getApps, initializeApp} from 'firebase/app';
+import {getAuth, type User} from '@react-native-firebase/auth';
 import {
-  Auth,
-  getAuth,
-  getReactNativePersistence,
-  initializeAuth,
-} from 'firebase/auth';
-import {getDatabase} from 'firebase/database';
+  get,
+  getDatabase,
+  ref,
+  serverTimestamp,
+  update,
+} from '@react-native-firebase/database';
 
-const firebaseConfig = {
-  apiKey: 'AIzaSyAW5ZVmPR77XHd6lDcRFk3aYpSsU_Pob_I',
-  authDomain: 'lumias-app.firebaseapp.com',
-  databaseURL: 'https://lumias-app-default-rtdb.firebaseio.com',
-  projectId: 'lumias-app',
-  storageBucket: 'lumias-app.firebasestorage.app',
-  messagingSenderId: '460294279998',
-  appId: '1:460294279998:android:763e367ec4bb0f9f00926f',
+export const auth = getAuth();
+export const database = getDatabase();
+export type {User};
+
+export type ProfileFields = {
+  name?: string;
+  email?: string;
+  phone?: string;
+  provider?: string;
 };
 
-export const firebaseApp: FirebaseApp = getApps().length
-  ? getApp()
-  : initializeApp(firebaseConfig);
+/**
+ * Creates the user profile on first sign-in and updates the safe, user-owned
+ * fields on every subsequent sign-in. Realtime Database creates the path and
+ * fields automatically when this update runs.
+ */
+export async function upsertUserProfile(
+  user: User,
+  fields: ProfileFields = {},
+) {
+  const profileRef = ref(database, `users/${user.uid}`);
+  const snapshot = await get(profileRef);
+  const existing = (snapshot.val() || {}) as Record<string, unknown>;
+  const provider =
+    fields.provider || user.providerData[0]?.providerId || 'password';
 
-let firebaseAuth: Auth;
-try {
-  firebaseAuth = initializeAuth(firebaseApp, {
-    persistence: getReactNativePersistence(AsyncStorage),
+  await update(profileRef, {
+    uid: user.uid,
+    name: fields.name ?? user.displayName ?? existing.name ?? '',
+    email: fields.email ?? user.email ?? existing.email ?? '',
+    phone: fields.phone ?? user.phoneNumber ?? existing.phone ?? '',
+    provider,
+    photoURL: user.photoURL ?? existing.photoURL ?? '',
+    createdAt: existing.createdAt ?? serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastLoginAt: serverTimestamp(),
   });
-} catch {
-  firebaseAuth = getAuth(firebaseApp);
-}
 
-export const auth = firebaseAuth;
-export const database = getDatabase(firebaseApp);
+  return get(profileRef);
+}

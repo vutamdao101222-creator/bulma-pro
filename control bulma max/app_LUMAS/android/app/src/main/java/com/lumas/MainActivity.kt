@@ -1,10 +1,20 @@
 package com.lumas
 
+import android.graphics.Color
+import android.os.Bundle
+import androidx.core.view.WindowCompat
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
 class MainActivity : ReactActivity() {
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    WindowCompat.setDecorFitsSystemWindows(window, true)
+    window.statusBarColor = Color.rgb(255, 248, 242)
+    window.navigationBarColor = Color.WHITE
+  }
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule
