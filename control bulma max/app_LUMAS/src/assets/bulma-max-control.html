@@ -78,13 +78,13 @@ body{align-items:safe center}
   --dial:clamp(58px,17.2cqw,70px);--lv:0;
   margin-top:clamp(10px,3.4cqw,16px);
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
-  touch-action:pan-y pinch-zoom;
+  touch-action:manipulation;
 }
 .speed-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 #choices .speed-options button{
   flex-direction:column;gap:clamp(4px,1.35cqw,7px);position:relative;
   padding:3px 0 4px;min-height:80px;
-  transform:none;outline:0;touch-action:pan-y pinch-zoom;
+  transform:none;outline:0;touch-action:manipulation;
 }
 .dial{
   width:var(--dial);height:var(--dial);border-radius:50%;isolation:isolate;
@@ -223,6 +223,8 @@ body{align-items:safe center}
 
 @media(min-width:451px) and (max-width:549px){body{background:white}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+.lumias-paused *,.lumias-paused *::before,.lumias-paused *::after{animation-play-state:paused!important}
+.lumias-paused .flow,.lumias-paused .pm-energy{visibility:hidden!important}
 dialog{position:fixed;max-height:88svh;width:min(100vw,428px);max-width:100%;margin:auto auto max(0px,calc((100svh - 890px)/2));color:var(--ink);background:#fff;border:none;padding:22px 22px max(24px,env(safe-area-inset-bottom));border-radius:26px 26px 0 0;outline:none;box-shadow:0 12px 74px #1d17132a}
 dialog::backdrop{background:#181b2263;backdrop-filter:blur(3px)}
 dialog[open]{animation:up .22s ease-out}
@@ -340,6 +342,7 @@ function toast(message){
   byId('notice').textContent=message;
   toastId=setTimeout(()=>byId('notice').textContent='',2600);
 }
+window.__lumiasShowNotice=toast;
 function guard(){
   if(!state.lock)return true;
   toast('Tắt Khóa trẻ em để điều khiển máy.');
@@ -486,7 +489,9 @@ function motorTick(now){
   lastDraw=now;
   // Keep the supplied artwork and active glow, but avoid continuously
   // rewriting three SVG rotors on Android. This leaves touch handling free.
-  const still=reducedMotion.matches || window.__lumiasLiteMotion===true;
+  // Lite mode removes expensive filters, but must not freeze the rotor.
+  // The selected fan and its transition are part of the control feedback.
+  const still=reducedMotion.matches;
   for(const m of motors)updateRotor(m,dt,m.index+1===spinning,still);
   if(!still&&(spinning || motors.some(m=>m.velocity||m.alpha||m.progress))){
     frameId=requestAnimationFrame(motorTick);
@@ -819,7 +824,10 @@ const syncPmEnergy=(()=>{
   function resizeLayer(){
     const width=canvas.getBoundingClientRect().width;
     if(!width)return false;
-    const side=Math.max(1,Math.round(width*Math.min(window.devicePixelRatio||1,3)));
+    // Two device pixels are enough for this small dial and leave the UI
+    // thread more headroom on entry-level Android phones.
+    const pixelRatio=Math.min(window.devicePixelRatio||1,window.__lumiasLiteMotion?2:3);
+    const side=Math.max(1,Math.round(width*pixelRatio));
     if(!paint||side!==canvas.width){
       canvas.width=canvas.height=side;
       const s=side/224;
@@ -831,14 +839,14 @@ const syncPmEnergy=(()=>{
   }
   function tick(now){
     frame=null;
-    if(!state.power||document.hidden||reducedMotion.matches||window.__lumiasLiteMotion===true){previous=null;return}
+    if(!state.power||document.hidden||reducedMotion.matches){previous=null;return}
     if(previous!==null)progress=(progress+Math.min(80,now-previous)/period)%1;
     previous=now;
     paint(progress);
     frame=requestAnimationFrame(tick);
   }
   function sync(){
-    if(!state.power||document.hidden||reducedMotion.matches||window.__lumiasLiteMotion===true){
+    if(!state.power||document.hidden||reducedMotion.matches){
       if(frame!==null)cancelAnimationFrame(frame);
       frame=null;previous=null;
       if(state.power&&!document.hidden&&resizeLayer())paint(.33);
@@ -857,5 +865,19 @@ const syncPmEnergy=(()=>{
 })();
 if(reducedMotion.addEventListener)reducedMotion.addEventListener("change",resumeMotors);
 setupSpeedPicker();
+function syncAppVisibility(){
+  const paused=document.hidden||window.__lumiasAppState==='background'||window.__lumiasAppState==='inactive';
+  document.documentElement.classList.toggle('lumias-paused',paused);
+  if(paused){
+    if(frameId)cancelAnimationFrame(frameId);
+    frameId=0;lastDraw=0;
+    return;
+  }
+  resumeMotors();
+  syncPmEnergy();
+}
+document.addEventListener('visibilitychange',syncAppVisibility);
+document.addEventListener('lumias-app-state',syncAppVisibility);
+syncAppVisibility();
 </script>
 </body></html>

@@ -6,7 +6,9 @@ import {
   serverTimestamp,
   update,
 } from '@react-native-firebase/database';
-import {database} from '../../firebase';
+import {auth, database} from '../../firebase';
+
+const databaseRestUrl = 'https://lumias-app-default-rtdb.firebaseio.com';
 
 export type LumiasDevice = {
   id: string;
@@ -15,6 +17,8 @@ export type LumiasDevice = {
   kind: 'air' | 'dry' | 'other';
   online: boolean;
   power: boolean;
+  /** An absent status.power must not confirm a command just because the unit is online. */
+  powerReported?: boolean;
   pm25?: number;
   temperature?: number;
   fanLevel?: number | string;
@@ -30,7 +34,7 @@ function asRecord(value: unknown): UnknownRecord {
 }
 
 function asNumber(value: unknown) {
-  return typeof value === 'number' ? value : undefined;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function asNumberOrText(value: unknown) {
@@ -44,7 +48,7 @@ function mapDevice(deviceId: string, value: unknown): LumiasDevice {
   const meta = asRecord(raw.meta);
   const status = asRecord(raw.status);
   const telemetry = asRecord(raw.telemetry);
-  const model = String(meta.model ?? status.model ?? 'Lumias device');
+  const model = String(meta.model ?? status.model ?? raw.model ?? 'Lumias device');
   const name = String(meta.name ?? raw.name ?? deviceId);
   const typeText = `${name} ${model}`.toLowerCase();
   const kind = typeText.includes('hút ẩm') || typeText.includes('dry') || typeText.includes('dehumid')
@@ -62,6 +66,7 @@ function mapDevice(deviceId: string, value: unknown): LumiasDevice {
     kind,
     online,
     power,
+    powerReported: typeof status.power === 'boolean',
     pm25: asNumber(telemetry.pm25 ?? status.pm25),
     temperature: asNumber(telemetry.temperature ?? status.temperature),
     fanLevel: asNumberOrText(
@@ -96,38 +101,90 @@ export function subscribeToUserDevices(
   const deviceUnsubscribers = new Map<string, () => void>();
   const devices = new Map<string, LumiasDevice>();
 
-  const emit = (ids: string[]) => {
-    onDevices(ids.map(id => devices.get(id)).filter(Boolean) as LumiasDevice[]);
+  let ids: string[] = [];
+  let live = true;
+  let initialized = false;
+  const emit = () => {
+    if (live) onDevices(ids.flatMap(id => {
+      const device = devices.get(id);
+      return device ? [device] : [];
+    }));
   };
+  const sameFields = (a: LumiasDevice, b: LumiasDevice) =>
+    (Object.keys(b) as (keyof LumiasDevice)[]).every(key => Object.is(a[key], b[key]));
 
   const unsubscribeLinks = onValue(
     linkRef,
     snapshot => {
-      const rawLinks = asRecord(snapshot.val());
-      const ids = Object.keys(rawLinks).filter(deviceId => rawLinks[deviceId] !== null && rawLinks[deviceId] !== false);
+      if (!live) return;
+      const links = asRecord(snapshot.val());
+      const updated = Object.keys(links).filter(id => links[id] !== null && links[id] !== false);
+      if (initialized && updated.length === ids.length && updated.every((id, i) => id === ids[i] && deviceUnsubscribers.has(id))) return;
+      initialized = true;
+      ids = updated;
+      const allowed = new Set(ids);
+      let removed = false;
+      deviceUnsubscribers.forEach((unsubscribe, id) => {
+        if (!allowed.has(id)) {
+          deviceUnsubscribers.delete(id);
+          unsubscribe();
+          if (devices.delete(id)) removed = true;
+        }
+      });
+      if (removed || !ids.length || !devices.size || ids.every(id => deviceUnsubscribers.has(id))) emit();
 
+      for (const deviceId of ids) {
+        if (deviceUnsubscribers.has(deviceId)) continue;
+        // Do not subscribe to command history. Keep both legacy flat metadata fields.
+        const fields = ['meta', 'name', 'model', 'status', 'telemetry'] as const;
+        const values: UnknownRecord = {};
+        const received = new Set<string>();
+        const unsubs: Array<() => void> = [];
+        const dispose = () => unsubs.forEach(stop => stop());
+        deviceUnsubscribers.set(deviceId, dispose);
+        const active = () => live && deviceUnsubscribers.get(deviceId) === dispose;
+        for (const field of fields) {
+          unsubs.push(onValue(
+            ref(database, `devices/${deviceId}/${field}`),
+            snap => {
+              if (!active()) return;
+              values[field] = snap.val();
+              received.add(field);
+              if (received.size < fields.length) return;
+              if (fields.every(key => values[key] == null)) {
+                if (devices.delete(deviceId)) emit();
+                return;
+              }
+              const next = mapDevice(deviceId, values);
+              const previous = devices.get(deviceId);
+              if (previous && sameFields(previous, next)) return;
+              devices.set(deviceId, next);
+              emit();
+            },
+            error => {
+              if (!active()) return;
+              deviceUnsubscribers.delete(deviceId);
+              dispose();
+              if (devices.delete(deviceId)) emit();
+              onError(error);
+            },
+          ));
+        }
+      }
+    },
+    error => {
+      if (!live) return;
+      ids = [];
       deviceUnsubscribers.forEach(unsubscribe => unsubscribe());
       deviceUnsubscribers.clear();
       devices.clear();
-      emit(ids);
-
-      ids.forEach(deviceId => {
-        const unsubscribe = onValue(
-          ref(database, `devices/${deviceId}`),
-          deviceSnapshot => {
-            if (deviceSnapshot.exists()) devices.set(deviceId, mapDevice(deviceId, deviceSnapshot.val()));
-            else devices.delete(deviceId);
-            emit(ids);
-          },
-          onError,
-        );
-        deviceUnsubscribers.set(deviceId, unsubscribe);
-      });
+      emit();
+      onError(error);
     },
-    onError,
   );
 
   return () => {
+    live = false;
     unsubscribeLinks();
     deviceUnsubscribers.forEach(unsubscribe => unsubscribe());
     deviceUnsubscribers.clear();
@@ -152,17 +209,36 @@ export async function sendPowerCommand(uid: string, deviceId: string, power: boo
   return sendDeviceCommand(uid, deviceId, 'power', power);
 }
 
-export async function sendDeviceCommand(uid: string, deviceId: string, type: string, value: unknown) {
+export async function sendDeviceCommand(uid: string, deviceId: string, type: string, value: unknown, signal?: AbortSignal) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('AUTH_REQUIRED');
+
+  if (currentUser.uid !== uid) throw new Error('AUTH_USER_CHANGED');
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('INVALID_COMMAND_NUMBER');
   const commandRef = push(ref(database, `devices/${deviceId}/commands`));
   if (!commandRef.key) throw new Error('COMMAND_ID_FAILED');
 
-  await update(commandRef, {
-    type,
-    value,
-    requestedBy: uid,
-    requestedAt: serverTimestamp(),
-    status: 'pending',
+  const idToken = await currentUser.getIdToken();
+  if (signal?.aborted) throw new Error('COMMAND_CANCELLED');
+  if (auth.currentUser?.uid !== uid) throw new Error('AUTH_USER_CHANGED');
+  const commandUrl = `${databaseRestUrl}/devices/${encodeURIComponent(deviceId)}/commands/${encodeURIComponent(commandRef.key)}.json?auth=${encodeURIComponent(idToken)}`;
+  const response = await fetch(commandUrl, {
+    method: 'PUT',
+    signal,
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({
+      type,
+      value,
+      requestedBy: uid,
+      requestedAt: {'.sv': 'timestamp'},
+      status: 'pending',
+    }),
   });
+
+  if (!response.ok) {
+    const details = (await response.text()).slice(0, 180);
+    throw new Error(`COMMAND_WRITE_${response.status}${details ? `: ${details}` : ''}`);
+  }
 
   return commandRef.key;
 }

@@ -1,240 +1,246 @@
-import React, {useEffect, useMemo, useRef} from 'react';
-import {Alert, BackHandler, Platform, StyleSheet, View, useWindowDimensions} from 'react-native';
-import {User} from '@react-native-firebase/auth';
-import {WebView, WebViewMessageEvent} from 'react-native-webview';
-import {LumiasDevice, sendDeviceCommand} from '../services/devices';
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {
+  AccessibilityInfo, Animated, AppState, BackHandler, Easing, Modal, Pressable,
+  ScrollView, StyleSheet, Text, View, useWindowDimensions,
+} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {ChevronRight, Layers, Power, Timer, X} from 'lucide-react-native';
+import {sendDeviceCommand} from '../services/devices';
+import type {LumiasDevice} from '../services/devices';
+import {ControlQueue, readMode} from './bulma/control';
+import type {Feedback, Level, Mode} from './bulma/control';
+import {Hero} from './bulma/Hero';
+import {ModePad} from './bulma/ModePad';
+import {Toggle} from './bulma/Toggle';
 
-const controlViewUri = 'file:///android_asset/bulma-max-control.html';
-const ControlWebView = WebView as unknown as React.ComponentType<any>;
+type Props = {device:LumiasDevice; user:{uid:string}; onBack:()=>void};
+type Sheet = 'settings'|'timer'|'filter';
+const titles = {settings:'Cài đặt',timer:'Hẹn giờ tắt',filter:'Bộ lọc'};
+const ink = '#21252a';
+const orange = '#ff7515';
 
-type ControlOverrides = {
-  power?: boolean;
-  mode?: string;
-  led?: boolean;
-  lock?: boolean;
-};
-
-function buildControlPayload(device: LumiasDevice, overrides: ControlOverrides) {
-  const fanLevel = typeof device.fanLevel === 'number'
-    ? Math.max(1, Math.min(3, Math.round(device.fanLevel)))
-    : 2;
-
-  return {
-    name: device.name,
-    power: overrides.power ?? device.power,
-    mode: overrides.mode ?? String(fanLevel),
-    led: overrides.led ?? device.led ?? false,
-    lock: overrides.lock ?? device.childLock ?? false,
-    filter: device.filterLife ?? null,
-    pm25: device.pm25 ?? null,
-    online: device.online,
-  };
+function describe(mode?:Mode) {
+  switch (mode) {
+    case 1: return 'Gió nhẹ · Mức 1';
+    case 2: return 'Gió vừa · Mức 2';
+    case 3: return 'Gió mạnh · Mức 3';
+    case 'auto': return 'Chế độ tự động';
+    case 'night': return 'Chế độ ngủ';
+    default: return 'Chưa có dữ liệu chế độ';
+  }
 }
 
-function buildPerformanceBootstrapScript(liteMotion: boolean) {
-  return `
-    window.__lumiasLiteMotion = ${liteMotion ? 'true' : 'false'};
-    window.__lumiasIgnoreInitialInteractionUntil = Date.now() + 700;
-    document.addEventListener('click', function (event) {
-      if (Date.now() < window.__lumiasIgnoreInitialInteractionUntil) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    }, true);
-    true;
-  `;
-}
-
-function buildControlScript(payload: ReturnType<typeof buildControlPayload>, liteMotion: boolean) {
-  return `
-    (function () {
-      var payload = ${JSON.stringify(payload)};
-      window.__lumiasLiteMotion = ${liteMotion ? 'true' : 'false'};
-      window.__lumiasIgnoreInitialInteractionUntil = Math.max(
-        window.__lumiasIgnoreInitialInteractionUntil || 0,
-        Date.now() + 250
-      );
-      document.documentElement.classList.toggle('lumias-lite', ${liteMotion ? 'true' : 'false'});
-      if (!document.getElementById('lumiasMotionTuning')) {
-        var motionStyle = document.createElement('style');
-        motionStyle.id = 'lumiasMotionTuning';
-        motionStyle.textContent = '.lumias-lite .flow{filter:none!important}.lumias-lite .flow path{animation-duration:4.8s!important}.lumias-lite .dot{animation:none!important;filter:none!important}.lumias-lite .track{filter:none!important}.lumias-lite .current .dial::after{animation:none!important;opacity:.45!important}.lumias-lite .art{transition:none!important}.lumias-lite dialog::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';
-        (document.head || document.documentElement).appendChild(motionStyle);
-      }
-      function send(action, value) {
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({action: action, value: value}));
-        }
-      }
-      function findButton(target) {
-        while (target && target !== document) {
-          if (target.tagName === 'BUTTON') return target;
-          target = target.parentNode;
-        }
-        return null;
-      }
-      function sync(next) {
-        if (typeof state === 'undefined' || typeof render !== 'function') return;
-        Object.assign(state, next);
-        render();
-        var connected = document.querySelector('.connected');
-        if (connected) connected.textContent = next.online ? 'Đã kết nối' : 'Chưa kết nối';
-        var filterLabel = document.getElementById('lifeLabel');
-        var filterBar = document.getElementById('life');
-        if (filterLabel && next.filter == null) {
-          filterLabel.textContent = '—';
-          if (filterBar) filterBar.style.width = '0%';
-        }
-        var pm = document.getElementById('pm');
-        var unit = document.getElementById('unit');
-        if (pm && unit && next.pm25 == null) {
-          pm.textContent = '—';
-          unit.hidden = true;
-        }
-      }
-      window.__lumiasSyncControl = sync;
-      if (!window.__lumiasBridgeReady) {
-        window.__lumiasBridgeReady = true;
-        ['power', 'led', 'lock', 'devices'].forEach(function (id) {
-          var node = document.getElementById(id);
-          if (!node) return;
-          node.addEventListener('click', function (event) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            var value;
-            if (id === 'power') {
-              if (!guard()) return;
-              state.power = !state.power;
-              state.end = state.hours = 0;
-              value = state.power;
-            }
-            if (id === 'led') {
-              if (!state.power || !guard()) return;
-              state.led = !state.led;
-              value = state.led;
-            }
-            if (id === 'lock') {
-              state.lock = !state.lock;
-              value = state.lock;
-            }
-            render();
-            send(id === 'devices' ? 'back' : id, value);
-          }, true);
-        });
-        var choices = document.getElementById('choices');
-        if (choices) choices.addEventListener('click', function (event) {
-          var button = findButton(event.target);
-          if (!button || !button.dataset || !button.dataset.mode) return;
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          var mode = button.dataset.mode === 'manual' ? '2' : button.dataset.mode;
-          if (!state.power || state.lock) return;
-          selectMode(mode);
-          send('mode', mode);
-        }, true);
-      }
-      sync(payload);
-      true;
-    })();
-  `;
-}
-
-export default function BulmaMaxControlScreen({
-  device,
-  user,
-  onBack,
-}: {
-  device: LumiasDevice;
-  user: User;
-  onBack: () => void;
-}) {
-  const webView = useRef<any>(null);
-  const {width} = useWindowDimensions();
-  // Keep the WebView animation budget predictable on Android devices, including
-  // newer entry-level phones whose GPU can still stutter on layered filters.
-  // Older/smaller iPhones get the same safe profile without changing the view.
-  const liteMotion = Platform.OS === 'android'
-    ? true
-    : Platform.OS === 'ios' && (Number(Platform.Version) <= 15 || width <= 375);
-  // The HTML view applies taps locally. Keep the optimistic command outside
-  // React so parent/Firebase refreshes cannot overwrite it with stale data and
-  // every tap still avoids a full WebView re-injection.
-  const optimisticOverrides = useRef<ControlOverrides>({});
-  const payload = useMemo(
-    () => buildControlPayload(device, optimisticOverrides.current),
-    [device],
-  );
-
+function useMotion(enabled:boolean, running:boolean) {
+  const phase = useRef(new Animated.Value(0)).current;
+  const [active,setActive] = useState(AppState.currentState === 'active');
+  // Do not make the first render feel frozen while AccessibilityInfo resolves.
+  // The platform result below still wins as soon as it is available.
+  const [reduced,setReduced] = useState(false);
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
+    let live = true;
+    let changed = false;
+    const app = AppState.addEventListener('change',state => setActive(state === 'active'));
+    const a11y = AccessibilityInfo.addEventListener('reduceMotionChanged',next => {
+      changed = true;
+      setReduced(next);
     });
-    return () => subscription.remove();
-  }, [onBack]);
-
+    void AccessibilityInfo.isReduceMotionEnabled().then(next => {
+      if (live && !changed) setReduced(next);
+    }).catch(() => {});
+    return () => { live = false; app.remove(); a11y.remove(); };
+  },[]);
+  const motion = enabled && active && !reduced;
   useEffect(() => {
-    webView.current?.injectJavaScript(buildControlScript(payload, liteMotion));
-  }, [liteMotion, payload]);
-
-  const onMessage = (event: WebViewMessageEvent) => {
-    let message: {action?: string; value?: unknown} = {};
-    try {
-      message = JSON.parse(event.nativeEvent.data);
-    } catch {
-      return;
-    }
-
-    const action = message.action;
-    if (!action) return;
-    if (action === 'back') {
-      onBack();
-      return;
-    }
-    if (['settings', 'devices'].includes(action)) return;
-
-    let commandType = action;
-    let value = message.value;
-    if (action === 'mode') {
-      commandType = 'fanLevel';
-      value = Number(value);
-    }
-
-    // The WebView has already painted the new state optimistically. Do not
-    // update React here: that would reload the whole HTML view on every tap.
-    if (action === 'power' || action === 'led' || action === 'lock') {
-      optimisticOverrides.current[action] = Boolean(value);
-    }
-    if (action === 'mode') optimisticOverrides.current.mode = String(value);
-
-    void sendDeviceCommand(user.uid, device.id, commandType, value).catch(() => {
-      Alert.alert('Chưa gửi được lệnh', 'Firebase chưa nhận được lệnh. Hãy kiểm tra kết nối thiết bị và thử lại.');
-    });
-  };
-
-  return (
-    <View style={styles.screen}>
-      <ControlWebView
-        ref={webView}
-        accessibilityLabel="Điều khiển Lumias Bulma Max"
-        allowFileAccess
-        androidLayerType="hardware"
-        cacheEnabled
-        domStorageEnabled
-        javaScriptEnabled
-        injectedJavaScriptBeforeContentLoaded={buildPerformanceBootstrapScript(liteMotion)}
-        onLoadEnd={() => webView.current?.injectJavaScript(buildControlScript(payload, liteMotion))}
-        onMessage={onMessage}
-        originWhitelist={['*']}
-        scrollEnabled
-        source={{uri: controlViewUri}}
-        style={styles.webView}
-      />
-    </View>
-  );
+    if (!motion || !running) return;
+    phase.setValue(0);
+    const loop = Animated.loop(Animated.timing(phase,{
+      toValue:1,duration:11400,easing:Easing.linear,isInteraction:false,useNativeDriver:true,
+    }));
+    loop.start();
+    return () => loop.stop();
+  },[phase,motion,running]);
+  return {motion,phase};
 }
 
-const styles = StyleSheet.create({
-  screen: {backgroundColor: '#f8f6f3', flex: 1},
-  webView: {backgroundColor: '#f8f6f3', flex: 1},
+// A switch between devices or accounts creates completely separate command state.
+export default function BulmaMaxControlScreen(props:Props) {
+  return <Control key={JSON.stringify([props.user.uid,props.device.id])} {...props}/>;
+}
+
+function Control({device,user,onBack}:Props) {
+  const {width:windowWidth} = useWindowDimensions();
+  const [container,setContainer] = useState(windowWidth);
+  const width = Math.min(480,container);
+  const pad = Math.round(width*.053);
+  const [sheet,setSheet] = useState<Sheet>();
+  const [reduce,setReduce] = useState(false);
+  const [feedback,setFeedback] = useState<Feedback>({pending:{}});
+  const [notice,setNotice] = useState<{text:string}>();
+  const [queue] = useState(() => new ControlQueue(device,
+    (type,value,signal) => sendDeviceCommand(user.uid,device.id,type,value,signal),
+    next => {
+      setFeedback(next);
+      if (next.message) setNotice({text:next.message});
+    },
+  ));
+  useLayoutEffect(() => {
+    queue.resume();
+    return () => queue.dispose();
+  },[queue]);
+  useLayoutEffect(() => {queue.sync(device);},[queue,device]);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(undefined),4000);
+    return () => clearTimeout(id);
+  },[notice]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress',() => {onBack();return true;});
+    return () => sub.remove();
+  },[onBack]);
+
+  const {pending} = feedback;
+  const actualMode = readMode(device.fanLevel);
+  const [last,setLast] = useState<Level>(typeof actualMode === 'number' ? actualMode : 2);
+  useEffect(() => { if (typeof actualMode === 'number') setLast(actualMode); },[actualMode]);
+  // UI intent is deliberately independent from the first Firebase snapshot.
+  // A missing status.power/led/childLock must not make the screen feel dead.
+  const [localPower,setLocalPower] = useState<boolean>();
+  const [localMode,setLocalMode] = useState<Mode>();
+  const [localLed,setLocalLed] = useState(false);
+  const [localLock,setLocalLock] = useState(false);
+  const knownPower = device.powerReported !== false && typeof device.power === 'boolean';
+  useEffect(() => {
+    if (knownPower) setLocalPower(device.power);
+    if (typeof actualMode === 'number' || actualMode === 'auto' || actualMode === 'night') setLocalMode(actualMode);
+    if (typeof device.led === 'boolean') setLocalLed(device.led);
+    if (typeof device.childLock === 'boolean') setLocalLock(device.childLock);
+  },[knownPower,device.power,actualMode,device.led,device.childLock]);
+  const selected = pending.mode?.target;
+  const mode = selected?.key === 'mode' ? selected.value : actualMode ?? localMode ?? last;
+  const pendingPower = pending.power?.target;
+  const visualPower = pendingPower?.key === 'power'
+    ? pendingPower.value
+    : knownPower ? device.power : localPower ?? true;
+  const running = device.online && visualPower;
+  const ledIntent = pending.led?.target;
+  const lockIntent = pending.lock?.target;
+  const led = ledIntent?.key === 'led' ? ledIntent.value : device.led ?? localLed;
+  const lock = lockIntent?.key === 'lock' ? lockIntent.value : device.childLock ?? localLock;
+  const guarded = Boolean(pending.power || pending.lock || lock);
+  const {phase,motion} = useMotion(!sheet && !reduce,running);
+  const filter = typeof device.filterLife === 'number' && device.filterLife >= 0 && device.filterLife <= 100
+    ? device.filterLife : undefined;
+  const name = device.name.trim() && device.name !== device.id ? device.name : 'Bulma Max';
+  const waiting = pending.power ?? pending.lock ?? pending.mode ?? pending.led;
+  const status = !device.online ? 'Ngoại tuyến'
+    : pending.power ? (visualPower ? 'Đang bật…' : 'Đang tắt…') : running ? 'Đang bật' : 'Đã tắt';
+  const detail = !device.online ? 'Kiểm tra kết nối của máy' : !knownPower ? 'Đang hiển thị trạng thái tạm thời'
+    : pending.power ? 'Lệnh nguồn'
+    : pending.lock ? (lock ? 'Đang bật khóa trẻ em…' : 'Đang mở khóa…')
+    : device.childLock ? 'Khóa trẻ em đang bật' : running ? describe(mode) : 'Chạm nút nguồn để bật';
+  const message = waiting ? (waiting.phase === 'sending' ? 'Đang gửi' : 'Chờ máy') : '';
+  const powerDisabled = !device.online || guarded;
+  const requestMode = useCallback((intent:Parameters<ControlQueue['request']>[0]) => {
+    if (intent.key === 'mode') setLocalMode(intent.value);
+    queue.request(intent);
+  },[queue]);
+  const requestPower = useCallback((value:boolean) => {
+    setLocalPower(value);
+    queue.request({key:'power',value});
+  },[queue]);
+  const changeLed = useCallback((value:boolean) => {
+    setLocalLed(value);
+    queue.request({key:'led',value});
+  },[queue]);
+  const changeLock = useCallback((value:boolean) => {
+    setLocalLock(value);
+    queue.request({key:'lock',value});
+  },[queue]);
+  const settings = useCallback(() => setSheet('settings'),[]);
+  const close = () => setSheet(undefined);
+  return <SafeAreaView style={s.root}>
+    <ScrollView style={s.root} contentContainerStyle={s.center} showsVerticalScrollIndicator={false}
+      removeClippedSubviews
+      onLayout={event => {const measured = event.nativeEvent.layout.width; if (measured > 0) setContainer(measured);}}>
+      <Hero width={width} name={name} online={device.online} pm25={device.pm25} running={running}
+        phase={phase} onBack={onBack} onSettings={settings}/>
+      <View style={[s.panel,{width,marginTop:-width*.035,paddingHorizontal:pad}]}>
+        <View style={s.top}>
+          <View style={s.summary} accessibilityLiveRegion="polite">
+            <Text style={s.title}>{status}</Text>
+            <Text style={s.detail}>{detail}{message ? ' · '+message : ''}</Text>
+          </View>
+          <Pressable testID="bulma-power" accessibilityLabel={running ? 'Tắt máy' : 'Bật máy'}
+            disabled={powerDisabled} accessibilityRole="button" accessibilityState={{disabled:powerDisabled,busy:!!pending.power}}
+            android_ripple={{color:'#ffffff66'}} onPressIn={() => requestPower(!visualPower)}
+            style={({pressed}) => [s.power,{backgroundColor:running ? orange : '#373d43'},powerDisabled && s.dim,pressed && s.pressed]}>
+            <Power size={28} color="#fff" strokeWidth={2}/>
+          </Pressable>
+        </View>
+        <ModePad width={width-2*pad} mode={running ? mode : undefined}
+          lastLevel={typeof mode === 'number' ? mode : last} disabled={!running || guarded}
+          motion={motion} phase={phase} request={requestMode}/>
+        <Pressable style={s.row} accessibilityRole="button" android_ripple={{color:'#0000000a'}} onPressIn={() => setSheet('timer')}>
+          <View style={s.icon}><Timer color={ink} size={22} strokeWidth={1.7}/></View>
+          <Text style={s.rowLabel}>Hẹn giờ tắt</Text><Text style={s.hint}>Chưa hỗ trợ</Text>
+          <ChevronRight size={17} color="#777f87"/>
+        </Pressable>
+        <Toggle kind="led" motion={motion} disabled={!running || guarded} busy={!!pending.led} value={led} onChange={changeLed}/>
+        <Toggle kind="lock" motion={motion} disabled={!device.online || !!pending.power} busy={!!pending.lock}
+          value={lock} onChange={changeLock}/>
+        <Pressable style={s.row} accessibilityRole="button" android_ripple={{color:'#0000000a'}} onPressIn={() => setSheet('filter')}>
+          <View style={s.icon}><Layers color={ink} size={22} strokeWidth={1.7}/></View>
+          <Text style={s.rowLabel}>Bộ lọc</Text>
+          <View style={s.rail}>{filter !== undefined && <View style={[s.life,{width:(filter+'%') as `${number}%`}]} />}</View>
+          <Text style={s.hint}>{filter === undefined ? '—' : filter+'%'}</Text><ChevronRight size={17} color="#777f87"/>
+        </Pressable>
+      </View>
+    </ScrollView>
+    {notice && <View accessibilityRole="alert" accessibilityLiveRegion="assertive" pointerEvents="none" style={s.notice}>
+      <Text style={s.noticeText}>{notice.text}</Text>
+    </View>}
+    {sheet && <Modal visible transparent animationType="slide" onRequestClose={close}>
+      <View style={s.backdrop}>
+        <Pressable accessibilityLabel="Đóng" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={close}/>
+        <SafeAreaView edges={['bottom','left','right']} style={s.sheet}>
+          <View style={s.sheetHeading}>
+            <Text style={[s.title,s.summary]}>{titles[sheet]}</Text>
+            <Pressable accessibilityLabel="Đóng" accessibilityRole="button" onPress={close} style={s.close}><X size={22} color={ink}/></Pressable>
+          </View>
+          {sheet === 'settings' ? <>
+            <Toggle kind="motion" value={reduce} onChange={setReduce} motion={false}/>
+            <Text style={s.copy}>Tùy chọn này áp dụng đến khi bạn rời màn hình. Ứng dụng vẫn tuân theo cài đặt giảm chuyển động của điện thoại.</Text>
+          </> : <Text style={s.copy}>{sheet === 'timer'
+            ? 'Phiên bản này chưa hỗ trợ hẹn giờ từ ứng dụng. Bạn có thể dùng nút hẹn giờ trên máy nếu có.'
+            : filter === undefined ? 'Chưa nhận được thông tin bộ lọc.' : 'Tuổi thọ bộ lọc còn '+filter+'% theo dữ liệu gần nhất từ máy.'}</Text>}
+        </SafeAreaView>
+      </View>
+    </Modal>}
+  </SafeAreaView>;
+}
+
+const s = StyleSheet.create({
+  root:{flex:1,backgroundColor:'#fbfaf8'},
+  center:{alignItems:'center',flexGrow:1},
+  panel:{flexGrow:1,backgroundColor:'#fff',borderTopLeftRadius:26,borderTopRightRadius:26,paddingBottom:12},
+  top:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:16,minHeight:88},
+  title:{fontSize:23,fontWeight:'700',letterSpacing:-.65,color:ink},
+  summary:{flex:1},
+  detail:{marginTop:3,fontSize:14,color:'#5d6770'},
+  power:{width:54,height:54,alignItems:'center',justifyContent:'center',borderRadius:27,overflow:'hidden'},
+  dim:{opacity:.55},
+  pressed:{opacity:.75,transform:[{scale:.96}]},
+  row:{minHeight:57,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:11,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:'#dedfe1'},
+  rowLabel:{fontSize:16,fontWeight:'600',flex:1,color:ink},
+  icon:{width:26,alignItems:'center'},
+  rail:{backgroundColor:'#eceeed',width:'29%',height:6,borderRadius:3,overflow:'hidden'},
+  life:{backgroundColor:'#21c58c',height:'100%',borderRadius:3},
+  hint:{fontSize:14,color:'#57616b'},
+  notice:{position:'absolute',bottom:44,left:22,right:22,padding:14,borderRadius:17,backgroundColor:'#1e2931'},
+  noticeText:{color:'#fff',fontSize:15,textAlign:'center'},
+  backdrop:{flex:1,backgroundColor:'#16233152',alignItems:'center',justifyContent:'flex-end'},
+  sheet:{backgroundColor:'white',width:'100%',maxWidth:520,paddingHorizontal:22,paddingVertical:18,borderTopLeftRadius:26,borderTopRightRadius:26},
+  sheetHeading:{flexDirection:'row',alignItems:'center',marginBottom:10},
+  close:{width:46,height:46,alignItems:'center',justifyContent:'center',backgroundColor:'#f5f5f4',borderRadius:24},
+  copy:{fontSize:16,color:'#414b53',lineHeight:24,marginBottom:18},
 });
