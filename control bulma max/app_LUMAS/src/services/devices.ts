@@ -16,8 +16,11 @@ export type LumiasDevice = {
   online: boolean;
   power: boolean;
   pm25?: number;
-  humidity?: number;
   temperature?: number;
+  fanLevel?: number | string;
+  filterLife?: number;
+  led?: boolean;
+  childLock?: boolean;
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -28,6 +31,12 @@ function asRecord(value: unknown): UnknownRecord {
 
 function asNumber(value: unknown) {
   return typeof value === 'number' ? value : undefined;
+}
+
+function asNumberOrText(value: unknown) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  return undefined;
 }
 
 function mapDevice(deviceId: string, value: unknown): LumiasDevice {
@@ -54,8 +63,22 @@ function mapDevice(deviceId: string, value: unknown): LumiasDevice {
     online,
     power,
     pm25: asNumber(telemetry.pm25 ?? status.pm25),
-    humidity: asNumber(telemetry.humidity ?? status.humidity),
     temperature: asNumber(telemetry.temperature ?? status.temperature),
+    fanLevel: asNumberOrText(
+      telemetry.fanLevel
+      ?? status.fanLevel
+      ?? telemetry.fanSpeed
+      ?? status.fanSpeed
+      ?? status.speed,
+    ),
+    filterLife: asNumber(
+      telemetry.filterLife
+      ?? status.filterLife
+      ?? telemetry.filter
+      ?? status.filter,
+    ),
+    led: typeof status.led === 'boolean' ? status.led : undefined,
+    childLock: typeof status.childLock === 'boolean' ? status.childLock : undefined,
   };
 }
 
@@ -126,12 +149,16 @@ export async function linkDeviceToUser(uid: string, deviceId: string) {
 }
 
 export async function sendPowerCommand(uid: string, deviceId: string, power: boolean) {
+  return sendDeviceCommand(uid, deviceId, 'power', power);
+}
+
+export async function sendDeviceCommand(uid: string, deviceId: string, type: string, value: unknown) {
   const commandRef = push(ref(database, `devices/${deviceId}/commands`));
   if (!commandRef.key) throw new Error('COMMAND_ID_FAILED');
 
   await update(commandRef, {
-    type: 'power',
-    value: power,
+    type,
+    value,
     requestedBy: uid,
     requestedAt: serverTimestamp(),
     status: 'pending',

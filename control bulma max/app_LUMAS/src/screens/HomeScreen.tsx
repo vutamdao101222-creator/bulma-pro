@@ -1,9 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  Alert,
   Animated,
   Easing,
-  Modal,
   Image,
+  ImageBackground,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,17 +13,217 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {WebView} from 'react-native-webview';
 import {User} from '@react-native-firebase/auth';
-import {Circle, ClipPath, Defs, G, Path, Svg} from 'react-native-svg';
+import {ChevronRight, Fan, Leaf, Thermometer} from 'lucide-react-native';
+import {Ellipse, G, Path, Svg} from 'react-native-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StaticEmblem, Wordmark} from '../components/LumiasBrand';
+import {getDeviceImage} from '../config/deviceCatalog';
 import {linkDeviceToUser, LumiasDevice, sendPowerCommand, subscribeToUserDevices} from '../services/devices';
+import BulmaMaxControlScreen from './BulmaMaxControlScreen';
 
-const roomHeroImage = require('../assets/room-hero.png');
+const directionalAirflowUri = 'file:///android_asset/directional-airflow.html';
 const emptyDevicesImage = require('../assets/empty-devices-transparent.png');
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const deviceCardBackground = require('../../ảnh/nen_thiet_bi_cua_toi.png');
+const powerButtonImage = require('../../ảnh/7cd67133-22e0-4bcb-b862-fcf56d498a13.png');
+const addDeviceReferenceUri = 'file:///android_asset/add-device-reference.html';
+const addDeviceReferenceScript = `
+  (function () {
+    var svg = document.querySelector('svg.screen');
+    var images = svg ? svg.querySelectorAll('image') : [];
+    if (images[1]) {
+      images[1].setAttribute('id', 'lumiasPhoneAsset');
+      images[1].removeAttribute('opacity');
+    }
+    if (svg && !svg.querySelector('#lumiasDiscoveryAsset')) {
+      var icon = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      icon.setAttribute('id', 'lumiasDiscoveryAsset');
+      icon.setAttribute('href', 'file:///android_asset/add-device-discovery-icon.png');
+      icon.setAttribute('x', '204');
+      icon.setAttribute('y', '149');
+      icon.setAttribute('width', '57');
+      icon.setAttribute('height', '57');
+      icon.setAttribute('preserveAspectRatio', 'none');
+      icon.setAttribute('pointer-events', 'none');
+      svg.appendChild(icon);
+    }
+    if (svg && !svg.querySelector('#lumiasScanCardOverride')) {
+      var ns = 'http://www.w3.org/2000/svg';
+      var group = document.createElementNS(ns, 'g');
+      group.setAttribute('id', 'lumiasScanCardOverride');
 
+      // The supplied artwork contains the original scan card as a raster layer.
+      // Paint over only that region, then redraw a more compact, native-looking card.
+      var cover = document.createElementNS(ns, 'rect');
+      cover.setAttribute('x', '0');
+      cover.setAttribute('y', '620');
+      cover.setAttribute('width', '464');
+      cover.setAttribute('height', '142');
+      cover.setAttribute('fill', '#fef8f5');
+      group.appendChild(cover);
+
+      var card = document.createElementNS(ns, 'rect');
+      card.setAttribute('x', '24');
+      card.setAttribute('y', '644');
+      card.setAttribute('width', '416');
+      card.setAttribute('height', '86');
+      card.setAttribute('rx', '25');
+      card.setAttribute('fill', '#fffdfb');
+      card.setAttribute('stroke', '#ffffff');
+      card.setAttribute('stroke-width', '1');
+      group.appendChild(card);
+
+      var wave = document.createElementNS(ns, 'path');
+      wave.setAttribute('d', 'M245 730 C310 705 365 688 440 676 L440 730 Z');
+      wave.setAttribute('fill', '#ffefdD');
+      group.appendChild(wave);
+
+      var iconBg = document.createElementNS(ns, 'rect');
+      iconBg.setAttribute('x', '38');
+      iconBg.setAttribute('y', '660');
+      iconBg.setAttribute('width', '54');
+      iconBg.setAttribute('height', '54');
+      iconBg.setAttribute('rx', '18');
+      iconBg.setAttribute('fill', '#fff0df');
+      group.appendChild(iconBg);
+
+      var scanIcon = document.createElementNS(ns, 'path');
+      scanIcon.setAttribute('d', 'M50 679 V674 Q50 670 54 670 H62 M80 670 H86 Q90 670 90 674 V680 M90 700 V706 Q90 710 86 710 H78 M62 710 H54 Q50 710 50 706 V700 M60 690 H80');
+      scanIcon.setAttribute('fill', 'none');
+      scanIcon.setAttribute('stroke', '#ff8500');
+      scanIcon.setAttribute('stroke-width', '3.2');
+      scanIcon.setAttribute('stroke-linecap', 'round');
+      scanIcon.setAttribute('stroke-linejoin', 'round');
+      group.appendChild(scanIcon);
+
+      var label = document.createElementNS(ns, 'text');
+      label.setAttribute('x', '120');
+      label.setAttribute('y', '697');
+      label.setAttribute('fill', '#160f0d');
+      label.setAttribute('font-family', 'Arial, sans-serif');
+      label.setAttribute('font-size', '22');
+      label.setAttribute('font-weight', '800');
+      label.textContent = 'Quét để thêm';
+      group.appendChild(label);
+
+      var arrow = document.createElementNS(ns, 'circle');
+      arrow.setAttribute('cx', '414');
+      arrow.setAttribute('cy', '687');
+      arrow.setAttribute('r', '14');
+      arrow.setAttribute('fill', '#ff8500');
+      group.appendChild(arrow);
+
+      var chevron = document.createElementNS(ns, 'path');
+      chevron.setAttribute('d', 'M410 680 L417 687 L410 694');
+      chevron.setAttribute('fill', 'none');
+      chevron.setAttribute('stroke', '#ffffff');
+      chevron.setAttribute('stroke-width', '2.8');
+      chevron.setAttribute('stroke-linecap', 'round');
+      chevron.setAttribute('stroke-linejoin', 'round');
+      group.appendChild(chevron);
+
+      svg.appendChild(group);
+    }
+    if (svg && !svg.__lumiasTouchRouter) {
+      svg.__lumiasTouchRouter = true;
+      svg.addEventListener('click', function (event) {
+        var box = svg.getBoundingClientRect();
+        var x = (event.clientX - box.left) * 464 / box.width;
+        var y = (event.clientY - box.top) * 824 / box.height;
+        var action = '';
+        if (x < 92 && y < 145) action = 'back';
+        else if (x > 365 && y < 145) action = 'help';
+        else if (x > 320 && y < 145) action = 'search';
+        else if (y > 620) action = 'scan';
+        if (action && window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(action);
+        }
+      });
+    }
+    window.__lumiasSetScanState = function (state) {
+      var phone = document.querySelector('#lumiasPhoneAsset');
+      if (phone) {
+        phone.setAttribute('opacity', state === 'notFound' ? '0' : '1');
+      }
+      var old = document.querySelector('#lumiasNotFoundOverlay');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (!svg || state !== 'notFound') return;
+      var ns = 'http://www.w3.org/2000/svg';
+      var overlay = document.createElementNS(ns, 'g');
+      overlay.setAttribute('id', 'lumiasNotFoundOverlay');
+      var defs = document.createElementNS(ns, 'defs');
+      var retryGradient = document.createElementNS(ns, 'radialGradient');
+      retryGradient.setAttribute('id', 'lumiasRetryGradient');
+      retryGradient.setAttribute('cx', '34%');
+      retryGradient.setAttribute('cy', '26%');
+      retryGradient.setAttribute('r', '82%');
+      var stopTop = document.createElementNS(ns, 'stop');
+      stopTop.setAttribute('offset', '0%');
+      stopTop.setAttribute('stop-color', '#ffd15a');
+      retryGradient.appendChild(stopTop);
+      var stopMid = document.createElementNS(ns, 'stop');
+      stopMid.setAttribute('offset', '48%');
+      stopMid.setAttribute('stop-color', '#ff9f0a');
+      retryGradient.appendChild(stopMid);
+      var stopBottom = document.createElementNS(ns, 'stop');
+      stopBottom.setAttribute('offset', '100%');
+      stopBottom.setAttribute('stop-color', '#ff6f00');
+      retryGradient.appendChild(stopBottom);
+      defs.appendChild(retryGradient);
+      overlay.appendChild(defs);
+
+      // Cover the phone pixels in the supplied raster, then replace them with
+      // the circular retry control from the reference design.
+      var phoneArea = document.createElementNS(ns, 'circle');
+      phoneArea.setAttribute('cx', '232');
+      phoneArea.setAttribute('cy', '420');
+      phoneArea.setAttribute('r', '100');
+      phoneArea.setAttribute('fill', '#ffe9c8');
+      overlay.appendChild(phoneArea);
+      var glow = document.createElementNS(ns, 'circle');
+      glow.setAttribute('cx', '232');
+      glow.setAttribute('cy', '420');
+      glow.setAttribute('r', '74');
+      glow.setAttribute('fill', '#ff9f0a');
+      glow.setAttribute('opacity', '0.3');
+      overlay.appendChild(glow);
+      var button = document.createElementNS(ns, 'circle');
+      button.setAttribute('cx', '232');
+      button.setAttribute('cy', '420');
+      button.setAttribute('r', '68');
+      button.setAttribute('fill', 'url(#lumiasRetryGradient)');
+      button.setAttribute('stroke', '#ffffff');
+      button.setAttribute('stroke-width', '3');
+      overlay.appendChild(button);
+      var label = document.createElementNS(ns, 'text');
+      label.setAttribute('x', '232');
+      label.setAttribute('y', '430');
+      label.setAttribute('fill', '#ffffff');
+      label.setAttribute('font-family', 'Arial, sans-serif');
+      label.setAttribute('font-size', '28');
+      label.setAttribute('font-weight', '800');
+      label.setAttribute('text-anchor', 'middle');
+      label.textContent = 'Dò';
+      overlay.appendChild(label);
+      var orbit = svg.querySelector('g.orbit');
+      if (orbit) {
+        svg.insertBefore(overlay, orbit);
+      } else {
+        svg.appendChild(overlay);
+      }
+    };
+    window.__lumiasSetScanState('idle');
+    true;
+  })();
+`;
+type AddDeviceScanState = 'idle' | 'scanning' | 'notFound';
+const scanStateScript = (state: AddDeviceScanState) => `window.__lumiasSetScanState && window.__lumiasSetScanState(${JSON.stringify(state)}); true;`;
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
+
+// Kept for the empty-state variant used by older home layouts.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function EmptyAirflow({side}: {side: 'left' | 'right'}) {
   const progress = useRef(new Animated.Value(0)).current;
 
@@ -59,74 +261,114 @@ function EmptyAirflow({side}: {side: 'left' | 'right'}) {
 function RoomIllustration() {
   return (
     <View style={styles.roomIllustration}>
-      <Image source={roomHeroImage} resizeMode="contain" style={styles.roomHeroImage} />
-      <AirflowOverlay />
+      <WebView
+        accessibilityLabel="Animation luồng khí Lumias"
+        allowFileAccess
+        allowsInlineMediaPlayback
+        automaticallyAdjustContentInsets={false}
+        javaScriptEnabled
+        injectedJavaScript={addDeviceReferenceScript}
+        originWhitelist={['*']}
+        scrollEnabled={false}
+        source={{uri: directionalAirflowUri}}
+        style={styles.airflowWebView}
+      />
     </View>
   );
 }
 
+// Legacy SVG overlay retained for the non-WebView fallback.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function AirflowOverlay() {
+  const paths = [
+    {d: 'M 165 560 C 315 715 458 675 553 615 S 614 592 641 602', duration: 3900},
+    {d: 'M 210 589 C 366 710 465 654 550 594 S 611 580 642 615', duration: 4200},
+    {d: 'M 270 646 C 413 710 511 636 566 622 S 615 625 645 639', duration: 3600},
+    {d: 'M 390 511 C 462 552 507 575 563 566 S 617 564 641 588', duration: 3800},
+    {d: 'M 690 450 C 693 355 738 267 813 222 S 916 193 957 218', duration: 3900},
+    {d: 'M 712 450 C 716 365 755 297 828 269 S 950 291 984 326', duration: 4100},
+    {d: 'M 728 452 C 748 366 807 316 875 319 S 954 357 1005 367', duration: 4300},
+    {d: 'M 667 451 C 661 393 624 354 576 350 S 494 365 446 389', duration: 3600},
+    {d: 'M 1550 755 C 1418 785 1303 750 1220 681 S 1151 627 1127 620', duration: 4400},
+    {d: 'M 1455 697 C 1330 725 1251 690 1190 647 S 1151 610 1128 601', duration: 4100},
+    {d: 'M 1033 468 C 1027 376 1070 319 1160 305 S 1356 190 1513 244', duration: 4500},
+    {d: 'M 1048 467 C 1066 382 1128 360 1209 346 S 1389 234 1530 290', duration: 4100},
+    {d: 'M 1063 470 C 1091 398 1140 385 1227 367 S 1428 294 1558 338', duration: 4300},
+  ];
+
+  return (
+    <Svg pointerEvents="none" style={styles.airflowOverlay} viewBox="0 0 1648 928" preserveAspectRatio="xMidYMid meet">
+      <G fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <AnimatedEllipse cx="705" cy="723" rx="153" ry="48" stroke="#ffc16c" strokeWidth="3" opacity={0.45} />
+        <AnimatedEllipse cx="1050" cy="731" rx="154" ry="48" stroke="#ffc16c" strokeWidth="3" opacity={0.45} />
+        {paths.map((stream, index) => (
+          <AirflowStream key={stream.d} {...stream} index={index} />
+        ))}
+      </G>
+    </Svg>
+  );
+}
+
+function AirflowStream({d, duration, index}: {d: string; duration: number; index: number}) {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const animation = Animated.loop(
       Animated.timing(progress, {
         toValue: 1,
-        duration: 2200,
+        duration,
+        delay: (index * 470) % duration,
         easing: Easing.linear,
         useNativeDriver: false,
       }),
     );
     animation.start();
     return () => animation.stop();
-  }, [progress]);
+  }, [duration, index, progress]);
 
-  const dashOffset = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -460],
-  });
-  const particleOpacity = progress.interpolate({
-    inputRange: [0, 0.2, 0.8, 1],
-    outputRange: [0.25, 0.9, 0.75, 0.25],
+  const dashOffset = progress.interpolate({inputRange: [0, 1], outputRange: [0, -1000]});
+  const pulseOpacity = progress.interpolate({
+    inputRange: [0, 0.12, 0.84, 1],
+    outputRange: [0.18, 0.95, 0.95, 0.18],
   });
 
   return (
-    <Svg pointerEvents="none" style={styles.airflowOverlay} viewBox="0 0 553 309">
-      <Defs>
-        <ClipPath id="airflowSafeArea">
-          <Path d="M0 0H553V309H0ZM15 72H226V109H15ZM407 190H552V227H407Z" fillRule="evenodd" clipRule="evenodd" />
-        </ClipPath>
-      </Defs>
-      <G clipPath="url(#airflowSafeArea)" fill="none" strokeLinecap="round" strokeLinejoin="round">
-        {[
-          'M245 157 C242 137 224 126 199 131 C152 140 101 157 72 183 S48 224 102 230 S183 213 211 199',
-          'M248 157 C253 134 256 104 238 80 S195 40 128 44 S48 53 20 62',
-          'M241 157 C233 143 207 143 179 156 S116 184 58 181 S23 168 7 153',
-          'M365 165 C363 143 379 128 413 124 S474 101 506 114 S545 144 554 176',
-          'M368 165 C373 140 365 101 391 75 S465 44 516 59 S542 76 559 84',
-          'M362 165 C374 150 407 149 444 158 S500 184 550 180',
-        ].map((path, index) => (
-          <G key={path}>
-            <Path d={path} stroke="#fffaf0" strokeWidth={5.5} opacity={0.24 - (index % 3) * 0.03} />
-            <AnimatedPath d={path} stroke="#ffffff" strokeWidth={index % 3 === 1 ? 1.35 : 1} strokeDasharray="62 170" strokeDashoffset={dashOffset} opacity={0.65 - (index % 3) * 0.08} />
-          </G>
-        ))}
-      </G>
-      <G fill="#f5c987">
-        <AnimatedCircle cx="150" cy="184" r="2.8" opacity={particleOpacity} />
-        <AnimatedCircle cx="95" cy="220" r="2.2" opacity={particleOpacity} />
-        <AnimatedCircle cx="470" cy="124" r="2.8" opacity={particleOpacity} />
-        <AnimatedCircle cx="500" cy="177" r="2.2" opacity={particleOpacity} />
-      </G>
-    </Svg>
+    <G>
+      <Path d={d} stroke="#ffad52" strokeWidth={1.35} opacity={0.19} />
+      <AnimatedPath d={d} stroke="#ff8b20" strokeWidth={13} strokeDasharray="92 241" strokeDashoffset={dashOffset} opacity={Animated.multiply(pulseOpacity, 0.5)} />
+      <AnimatedPath d={d} stroke="#ffb454" strokeWidth={4.6} strokeDasharray="92 241" strokeDashoffset={dashOffset} opacity={pulseOpacity} />
+      <AnimatedPath d={d} stroke="#fff2cf" strokeWidth={1.65} strokeDasharray="92 241" strokeDashoffset={dashOffset} opacity={pulseOpacity} />
+    </G>
   );
 }
 
-function DeviceCard({device, uid, onNotice}: {device: LumiasDevice; uid: string; onNotice: (message: string) => void}) {
+function DeviceCard({device, uid, onNotice, onOpenControl}: {device: LumiasDevice; uid: string; onNotice: (message: string) => void; onOpenControl: () => void}) {
   const [pending, setPending] = useState(false);
   const [optimisticPower, setOptimisticPower] = useState<boolean | null>(null);
   const active = optimisticPower ?? device.power;
   const isAir = device.kind === 'air';
+  const productImage = getDeviceImage(device.model, device.name);
+  const fanDisplay = device.fanLevel === undefined
+    ? '—'
+    : typeof device.fanLevel === 'number'
+      ? `Mức ${device.fanLevel}`
+      : device.fanLevel;
+  const metrics = [
+    {
+      icon: Leaf,
+      label: 'PM2.5',
+      value: device.pm25 === undefined ? '—' : String(device.pm25),
+      unit: device.pm25 === undefined ? '' : 'µg/m³',
+      fanBars: 0,
+    },
+    {
+      icon: Fan,
+      label: 'Chế độ quạt',
+      value: fanDisplay,
+      unit: '',
+      fanBars: typeof device.fanLevel === 'number' ? device.fanLevel : 0,
+    },
+  ];
 
   useEffect(() => {
     setOptimisticPower(null);
@@ -151,36 +393,168 @@ function DeviceCard({device, uid, onNotice}: {device: LumiasDevice; uid: string;
     }
   };
 
-  const metric = isAir
-    ? device.pm25 === undefined ? 'PM2.5: Chưa có dữ liệu' : `PM2.5: ${device.pm25} µg/m³`
-    : device.humidity === undefined ? 'Độ ẩm: Chưa có dữ liệu' : `Độ ẩm: ${device.humidity}%`;
-
   return (
-    <View style={styles.deviceCard}>
-      <View style={styles.deviceCardCopy}>
-        <Text style={styles.deviceTitle}>{device.name}</Text>
-        <Text style={styles.deviceModel}>{device.model}</Text>
-        <View style={styles.activeBadge}>
-          <View style={[styles.activeDot, !active && styles.activeDotOff]} />
-          <Text style={styles.activeText}>{active ? 'Đang hoạt động' : device.online ? 'Đang tắt' : 'Ngoại tuyến'}</Text>
+    <View style={styles.deviceCardShell}>
+      <ImageBackground accessibilityLabel="Nền thẻ thiết bị" imageStyle={styles.deviceCardBackgroundImage} resizeMode="stretch" source={deviceCardBackground} style={styles.deviceCard}>
+        <View style={styles.deviceImageStage}>
+          <View style={styles.deviceImageHalo} />
+          {productImage ? <Image accessibilityLabel={`${device.name} image`} resizeMode="contain" source={productImage} style={[styles.deviceProductImage, !active && styles.deviceIconOff]} /> : isAir ? <View style={styles.deviceAirGrid}><View style={styles.deviceAirDot} /></View> : <View style={styles.deviceDrop}><Text>💧</Text></View>}
         </View>
-        <Text style={styles.deviceMetric}>{metric}</Text>
-        <Text style={styles.deviceMode}>Trạng thái: <Text style={styles.deviceModeStrong}>{device.online ? 'Đã kết nối' : 'Ngoại tuyến'}</Text></Text>
-      </View>
-      <View style={[styles.deviceIcon, !active && styles.deviceIconOff]}>
-        {isAir ? <View style={styles.deviceAirGrid}><View style={styles.deviceAirDot} /></View> : <View style={styles.deviceDrop}><Text>💧</Text></View>}
-      </View>
+        <View style={styles.deviceCardContent}>
+          <Text numberOfLines={1} style={styles.deviceTitle}>{device.name}</Text>
+          <View style={styles.activeBadge}>
+            <View style={[styles.activeDot, !active && styles.activeDotOff]} />
+            <Text style={styles.activeText}>{active ? 'Đang hoạt động' : device.online ? 'Đang tắt' : 'Ngoại tuyến'}</Text>
+          </View>
+          <View style={styles.deviceMetricsRow}>
+            {metrics.map(metricItem => {
+              const MetricIcon = metricItem.icon;
+              return (
+                <View key={metricItem.label} style={styles.deviceMetricCard}>
+                  <View style={styles.deviceMetricLabelRow}>
+                    <MetricIcon color="#ff8119" size={17} strokeWidth={2.2} />
+                    <Text style={styles.deviceMetricLabel}>{metricItem.label}</Text>
+                  </View>
+                  <View style={styles.deviceMetricValueRow}>
+                    <Text style={styles.deviceMetricValue}>{metricItem.value}<Text style={styles.deviceMetricUnit}>{metricItem.unit}</Text></Text>
+                    {metricItem.fanBars ? (
+                      <View style={styles.fanBars}>
+                        {[1, 2, 3].map(bar => <View key={bar} style={[styles.fanBar, {height: 5 + bar * 4}, bar <= metricItem.fanBars! ? styles.fanBarActive : styles.fanBarInactive]} />)}
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </ImageBackground>
+      <Pressable accessibilityLabel={`Mở điều khiển ${device.name}`} onPress={onOpenControl} style={styles.deviceCardTapTarget} />
       <Pressable disabled={pending} onPress={togglePower} style={[styles.powerButton, pending && styles.powerButtonPending]}>
-        <Text style={styles.powerText}>{pending ? '…' : '⏻'}</Text>
+        <Image accessibilityLabel="Nút nguồn" resizeMode="contain" source={powerButtonImage} style={styles.powerButtonImage} />
+      </Pressable>
+      <Pressable accessibilityLabel={`Mở điều khiển ${device.name}`} onPress={onOpenControl} style={styles.deviceCardArrow}>
+        <ChevronRight color="#c76a1c" size={27} strokeWidth={2.2} />
       </Pressable>
     </View>
   );
 }
 
 function EmptyDeviceIllustration() {
+  const floatProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.timing(floatProgress, {
+        toValue: 1,
+        duration: 3400,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: true,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [floatProgress]);
+
+  const translateY = floatProgress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, -8, 0],
+  });
+  const scale = floatProgress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [1, 1.012, 1],
+  });
+
   return (
     <View style={styles.emptyIllustration}>
-      <Image source={emptyDevicesImage} resizeMode="contain" style={styles.emptyDevicesImage} />
+      <Animated.Image
+        accessibilityLabel="Animation hai thiết bị Lumias"
+        resizeMode="contain"
+        source={emptyDevicesImage}
+        style={[styles.emptyDevicesImage, {transform: [{translateY}, {scale}]}]}
+      />
+    </View>
+  );
+}
+
+function AddDeviceView({
+  onBack,
+  onScan,
+  onHelp,
+  onSearch,
+  scanState,
+}: {
+  onBack: () => void;
+  onScan: () => void;
+  onHelp: () => void;
+  onSearch: () => void;
+  scanState: AddDeviceScanState;
+}) {
+  const insets = useSafeAreaInsets();
+  const webViewRef = useRef<WebView<{}>>(null);
+
+  useEffect(() => {
+    webViewRef.current?.injectJavaScript(scanStateScript(scanState));
+  }, [scanState]);
+
+  return (
+    <View style={[styles.addDeviceRoot, {paddingBottom: insets.bottom, paddingTop: insets.top}]}>
+      <WebView
+        accessibilityLabel="Màn hình Lumias khám phá thiết bị"
+        allowFileAccess
+        allowsInlineMediaPlayback
+        automaticallyAdjustContentInsets={false}
+        javaScriptEnabled
+        injectedJavaScript={addDeviceReferenceScript}
+        onMessage={event => {
+          switch (event.nativeEvent.data) {
+            case 'back':
+              onBack();
+              break;
+            case 'help':
+              onHelp();
+              break;
+            case 'search':
+              onSearch();
+              break;
+            case 'scan':
+              onScan();
+              break;
+            default:
+              break;
+          }
+        }}
+        onLoadEnd={() => webViewRef.current?.injectJavaScript(scanStateScript(scanState))}
+        originWhitelist={['*']}
+        ref={webViewRef}
+        scrollEnabled={false}
+        source={{uri: addDeviceReferenceUri}}
+        style={styles.addDeviceReferenceWebView}
+      />
+      {scanState === 'notFound' ? (
+        <Pressable accessibilityLabel="Dò lại thiết bị" onPress={onScan} style={styles.addDeviceRetryHotspot} />
+      ) : null}
+      <Pressable accessibilityLabel="Quay lại" onPress={onBack} style={[styles.addDeviceHotspot, styles.addDeviceBackHotspot]} />
+      <Pressable accessibilityLabel="Tìm kiếm thiết bị" onPress={onSearch} style={[styles.addDeviceHotspot, styles.addDeviceSearchHotspot]} />
+      <Pressable accessibilityLabel="Trợ giúp thêm thiết bị" onPress={onHelp} style={[styles.addDeviceHotspot, styles.addDeviceHelpHotspot]} />
+      <Pressable accessibilityLabel="Khám phá thiết bị lân cận" onPress={onScan} style={[styles.addDeviceHotspot, styles.addDeviceDiscoveryHotspot]} />
+      <Pressable accessibilityLabel="Quét để thêm" onPress={onScan} style={[styles.addDeviceHotspot, styles.addDeviceScanHotspot]} />
+      <Pressable
+        accessibilityLabel="Tương tác màn thêm thiết bị"
+        onPress={event => {
+          const {locationX, locationY} = event.nativeEvent;
+          if (locationX < 62 && locationY < 220) {
+            onBack();
+          } else if (locationX > 318 && locationY < 220) {
+            onHelp();
+          } else if (locationX > 270 && locationY < 220) {
+            onSearch();
+          } else {
+            onScan();
+          }
+        }}
+        style={styles.addDeviceInteractionLayer}
+      />
     </View>
   );
 }
@@ -196,22 +570,31 @@ function HomeScreen({user}: {user: User}) {
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
   const [notice, setNotice] = useState('');
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
+  const [scanState, setScanState] = useState<AddDeviceScanState>('idle');
+  const scanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [manualLinkOpen, setManualLinkOpen] = useState(false);
   const [deviceIdInput, setDeviceIdInput] = useState('');
   const [linkingDevice, setLinkingDevice] = useState(false);
+  const [controlDeviceId, setControlDeviceId] = useState<string | null>(null);
   const displayName = user.displayName?.trim() || user.email?.split('@')[0] || 'bạn';
   const shortName = displayName.split(' ').slice(-1)[0];
   const hasDevices = devices.length > 0;
   const airDevice = devices.find(device => device.kind === 'air');
-  const dryDevice = devices.find(device => device.kind === 'dry');
   const pm25 = airDevice?.pm25 === undefined ? '—' : `${airDevice.pm25} µg/m³`;
   const temperature = airDevice?.temperature === undefined ? '—' : `${airDevice.temperature}°C`;
-  const humidity = (dryDevice?.humidity ?? airDevice?.humidity) === undefined
-    ? '—'
-    : `${dryDevice?.humidity ?? airDevice?.humidity}%`;
 
   const showNotice = (message: string) => {
     setNotice(message);
   };
+
+  const clearScanTimeout = () => {
+    if (scanTimeoutRef.current) {
+      clearTimeout(scanTimeoutRef.current);
+      scanTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => clearScanTimeout, []);
 
   useEffect(() => {
     setDevicesLoading(true);
@@ -230,15 +613,35 @@ function HomeScreen({user}: {user: User}) {
     );
   }, [user.uid]);
 
+  useEffect(() => {
+    if (controlDeviceId && !devices.some(device => device.id === controlDeviceId)) {
+      setControlDeviceId(null);
+    }
+  }, [controlDeviceId, devices]);
+
   const openAddDevice = () => {
+    clearScanTimeout();
+    setScanState('idle');
     setDeviceIdInput('');
+    setManualLinkOpen(false);
     setAddDeviceOpen(true);
+  };
+
+  const startNearbyScan = () => {
+    clearScanTimeout();
+    setScanState('scanning');
+    scanTimeoutRef.current = setTimeout(() => {
+      scanTimeoutRef.current = null;
+      setScanState('notFound');
+      Alert.alert('Không tìm thấy thiết bị', 'Không phát hiện thiết bị Lumias nào trong 30 giây. Bấm OK để quay lại màn quét, sau đó bấm “Dò” để thử lại.');
+    }, 30000);
   };
 
   const linkDevice = async () => {
     setLinkingDevice(true);
     try {
       await linkDeviceToUser(user.uid, deviceIdInput);
+      setManualLinkOpen(false);
       setAddDeviceOpen(false);
       showNotice(`Đã liên kết thiết bị ${deviceIdInput.trim()}.`);
     } catch (error) {
@@ -251,6 +654,33 @@ function HomeScreen({user}: {user: User}) {
     }
   };
 
+  const controlDevice = controlDeviceId ? devices.find(device => device.id === controlDeviceId) : undefined;
+
+  if (controlDevice) {
+    return <BulmaMaxControlScreen device={controlDevice} onBack={() => setControlDeviceId(null)} user={user} />;
+  }
+
+  if (addDeviceOpen) {
+    return (
+      <View style={styles.homeRoot}>
+        <AddDeviceView
+          onBack={() => {
+            clearScanTimeout();
+            setScanState('idle');
+            setAddDeviceOpen(false);
+          }}
+          onHelp={() => Alert.alert('Trợ giúp thêm thiết bị', 'Đặt điện thoại gần thiết bị Lumias rồi bấm Quét để thêm. Hệ thống sẽ dò tối đa 30 giây.')}
+          onScan={startNearbyScan}
+          onSearch={() => {
+            setAddDeviceOpen(false);
+            setManualLinkOpen(true);
+          }}
+          scanState={scanState}
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.homeRoot}>
       <ScrollView
@@ -261,8 +691,7 @@ function HomeScreen({user}: {user: User}) {
           <View style={styles.greetingRow}>
             <View style={styles.avatar}><Text style={styles.avatarText}>{shortName.slice(0, 1).toUpperCase()}</Text></View>
             <View>
-              <Text style={styles.greeting}>Xin chào, {displayName} 👋</Text>
-              <Text style={styles.greetingSub}>Chào buổi sáng!</Text>
+              <Text style={styles.greeting}>Xin chào, {displayName}</Text>
             </View>
           </View>
           <View style={styles.headerActions}>
@@ -297,9 +726,6 @@ function HomeScreen({user}: {user: User}) {
           <Text style={styles.selectorArrow}>⌄</Text>
         </Pressable>
 
-        <View style={styles.weatherStrip}>
-          <Text style={styles.weatherText}>Hà Nội • 24°C • Không khí trong lành ☀️</Text>
-        </View>
         {notice ? (
           <Pressable onPress={() => setNotice('')} style={styles.noticeBanner}>
             <Text style={styles.noticeText}>{notice}</Text>
@@ -364,7 +790,7 @@ function HomeScreen({user}: {user: User}) {
         ) : hasDevices ? (
           <View>
             <View style={styles.deviceCardsRow}>
-              {devices.map(device => <DeviceCard key={device.id} device={device} uid={user.uid} onNotice={showNotice} />)}
+              {devices.map(device => <DeviceCard key={device.id} device={device} onNotice={showNotice} onOpenControl={() => setTimeout(() => setControlDeviceId(device.id), 160)} uid={user.uid} />)}
             </View>
           </View>
         ) : (
@@ -385,9 +811,9 @@ function HomeScreen({user}: {user: User}) {
             <View style={styles.sectionTitleRow}><View style={styles.sectionBar} /><Text style={styles.sectionTitle}>Môi trường sống</Text></View>
             <View style={styles.environmentCard}>
               <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Chất lượng không khí</Text><Text style={styles.gaugeArc}>◜</Text><Text style={styles.gaugeGood}>{airDevice?.pm25 === undefined ? '—' : 'Tốt'}</Text><Text style={styles.gaugeValue}>{pm25}</Text></View>
-              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Nhiệt độ</Text><Text style={styles.gaugeIcon}>♨</Text><Text style={styles.gaugeValue}>{temperature}</Text></View>
-              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Độ ẩm</Text><Text style={styles.gaugeIcon}>♨</Text><Text style={styles.gaugeValue}>{humidity}</Text></View>
-              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>PM2.5</Text><Text style={styles.gaugeIcon}>⁙</Text><Text style={styles.gaugeValue}>{pm25}</Text></View>
+              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Nhiệt độ</Text><Thermometer color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{temperature}</Text></View>
+              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Mức quạt</Text><Fan color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{airDevice?.fanLevel ?? '—'}</Text></View>
+              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>PM2.5</Text><Leaf color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{pm25}</Text></View>
             </View>
           </View>
         ) : null}
@@ -417,12 +843,12 @@ function HomeScreen({user}: {user: User}) {
       <Modal
         animationType="fade"
         transparent
-        visible={addDeviceOpen}
-        onRequestClose={() => setAddDeviceOpen(false)}>
+        visible={manualLinkOpen}
+        onRequestClose={() => setManualLinkOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.addDeviceModal}>
-            <Text style={styles.modalTitle}>Thêm thiết bị</Text>
-            <Text style={styles.modalSub}>Nhập deviceId đang có trong Firebase để liên kết vào tài khoản này.</Text>
+            <Text style={styles.modalTitle}>Liên kết thiết bị thủ công</Text>
+            <Text style={styles.modalSub}>Chỉ nhập deviceId đang có trong Firebase khi bạn muốn liên kết thủ công.</Text>
             <TextInput
               autoCapitalize="none"
               autoCorrect={false}
@@ -433,7 +859,7 @@ function HomeScreen({user}: {user: User}) {
               value={deviceIdInput}
             />
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setAddDeviceOpen(false)} style={styles.modalCancel}><Text style={styles.modalCancelText}>Hủy</Text></Pressable>
+              <Pressable onPress={() => setManualLinkOpen(false)} style={styles.modalCancel}><Text style={styles.modalCancelText}>Hủy</Text></Pressable>
               <Pressable disabled={linkingDevice} onPress={linkDevice} style={styles.modalConfirm}><Text style={styles.modalConfirmText}>{linkingDevice ? 'Đang liên kết…' : 'Liên kết'}</Text></Pressable>
             </View>
           </View>
@@ -447,6 +873,265 @@ const styles = StyleSheet.create({
 homeRoot: {
     backgroundColor: '#fff8f2',
     flex: 1,
+  },
+  addDeviceRoot: {
+    backgroundColor: '#fef8f5',
+    flex: 1,
+  },
+  addDeviceReferenceWebView: {
+    backgroundColor: '#fef8f5',
+    flex: 1,
+  },
+  addDeviceHotspot: {
+    backgroundColor: 'transparent',
+    elevation: 10,
+    position: 'absolute',
+    zIndex: 10,
+  },
+  addDeviceInteractionLayer: {
+    backgroundColor: 'transparent',
+    bottom: 0,
+    elevation: 20,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    zIndex: 20,
+  },
+  addDeviceBackHotspot: {
+    height: '100%',
+    left: '0%',
+    top: '0%',
+    width: '15%',
+  },
+  addDeviceSearchHotspot: {
+    height: 320,
+    right: '14%',
+    top: '0%',
+    width: '18%',
+  },
+  addDeviceHelpHotspot: {
+    height: 320,
+    right: '1%',
+    top: '0%',
+    width: '15%',
+  },
+  addDeviceDiscoveryHotspot: {
+    height: '60%',
+    left: '4%',
+    right: '4%',
+    top: '15%',
+  },
+  addDeviceScanHotspot: {
+    height: '19%',
+    left: '4%',
+    right: '4%',
+    top: '76%',
+  },
+  addDeviceRetryHotspot: {
+    backgroundColor: 'transparent',
+    height: '18%',
+    left: '31%',
+    position: 'absolute',
+    top: '40%',
+    width: '38%',
+  },
+  addDeviceContent: {
+    paddingBottom: 28,
+    paddingHorizontal: 22,
+  },
+  addDeviceTopBrand: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 7,
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  addDeviceHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 22,
+  },
+  addDeviceHeaderTitle: {
+    color: '#100d0c',
+    fontSize: 25,
+    fontWeight: '900',
+  },
+  addDeviceHeaderActions: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  addDeviceHeaderButton: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    width: 42,
+  },
+  addDeviceBack: {
+    color: '#120c0a',
+    fontSize: 46,
+    fontWeight: '300',
+    lineHeight: 44,
+  },
+  addDeviceSearch: {
+    color: '#120c0a',
+    fontSize: 40,
+    lineHeight: 42,
+  },
+  addDeviceHelp: {
+    borderColor: '#120c0a',
+    borderRadius: 20,
+    borderWidth: 2.5,
+    color: '#120c0a',
+    fontSize: 24,
+    fontWeight: '800',
+    height: 40,
+    lineHeight: 35,
+    textAlign: 'center',
+    width: 40,
+  },
+  addDiscoveryCard: {
+    alignItems: 'center',
+    backgroundColor: '#fffdfb',
+    borderColor: '#fff',
+    borderRadius: 28,
+    borderWidth: 1,
+    elevation: 3,
+    minHeight: 465,
+    overflow: 'hidden',
+    paddingHorizontal: 18,
+    paddingTop: 25,
+    shadowColor: '#efb98e',
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+  },
+  addDiscoveryIcon: {
+    alignItems: 'center',
+    backgroundColor: '#fff0df',
+    borderRadius: 21,
+    elevation: 2,
+    height: 62,
+    justifyContent: 'center',
+    width: 62,
+  },
+  addDiscoveryIconText: {
+    color: '#ff7b16',
+    fontSize: 21,
+    fontWeight: '900',
+    letterSpacing: -5,
+  },
+  addDiscoveryTitle: {
+    color: '#110b09',
+    fontSize: 25,
+    fontWeight: '900',
+    marginTop: 22,
+    textAlign: 'center',
+  },
+  addDiscoverySub: {
+    color: '#596067',
+    fontSize: 17,
+    marginTop: 5,
+    textAlign: 'center',
+  },
+  addPhoneGlow: {
+    backgroundColor: '#fff0dc',
+    borderRadius: 140,
+    height: 280,
+    position: 'absolute',
+    top: 175,
+    width: 280,
+  },
+  addPhoneMock: {
+    alignItems: 'center',
+    backgroundColor: '#fffdfd',
+    borderColor: '#d9874a',
+    borderRadius: 24,
+    borderWidth: 2,
+    elevation: 5,
+    height: 235,
+    justifyContent: 'center',
+    marginTop: 28,
+    overflow: 'hidden',
+    shadowColor: '#ed984f',
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    width: 122,
+    zIndex: 2,
+  },
+  addPhoneSpeaker: {
+    backgroundColor: '#1a100d',
+    borderRadius: 10,
+    height: 8,
+    position: 'absolute',
+    top: 10,
+    width: 42,
+  },
+  addPhoneWave: {
+    backgroundColor: '#ffe2b8',
+    borderRadius: 80,
+    bottom: -60,
+    height: 105,
+    position: 'absolute',
+    transform: [{rotate: '-8deg'}],
+    width: 190,
+  },
+  addDiscoveryHint: {
+    color: '#596067',
+    fontSize: 16,
+    marginTop: 25,
+    textAlign: 'center',
+    zIndex: 3,
+  },
+  addScanCard: {
+    alignItems: 'center',
+    backgroundColor: '#fffdfb',
+    borderColor: '#fff',
+    borderRadius: 26,
+    borderWidth: 1,
+    elevation: 3,
+    flexDirection: 'row',
+    marginTop: 20,
+    minHeight: 104,
+    paddingHorizontal: 22,
+    shadowColor: '#efb98e',
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+  },
+  addScanIcon: {
+    alignItems: 'center',
+    backgroundColor: '#fff0df',
+    borderRadius: 20,
+    height: 58,
+    justifyContent: 'center',
+    width: 58,
+  },
+  addScanIconText: {
+    color: '#ff7b16',
+    fontSize: 42,
+    lineHeight: 45,
+  },
+  addScanTitle: {
+    color: '#120c0a',
+    flex: 1,
+    fontSize: 22,
+    fontWeight: '900',
+    marginLeft: 18,
+  },
+  addScanArrow: {
+    alignItems: 'center',
+    backgroundColor: '#ff7b16',
+    borderRadius: 24,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  addScanArrowText: {
+    color: '#fff',
+    fontSize: 39,
+    fontWeight: '300',
+    lineHeight: 40,
+    marginTop: -4,
   },
   homeScroll: {
     flex: 1,
@@ -485,11 +1170,6 @@ homeRoot: {
     color: '#12253a',
     fontSize: 12,
     fontWeight: '800',
-  },
-  greetingSub: {
-    color: '#5e6267',
-    fontSize: 12,
-    marginTop: 3,
   },
   headerActions: {
     alignItems: 'center',
@@ -560,19 +1240,6 @@ homeRoot: {
     marginLeft: 8,
     marginTop: -5,
   },
-  weatherStrip: {
-    backgroundColor: '#fff7f0',
-    borderColor: '#ffd4b5',
-    borderRadius: 19,
-    borderWidth: 1,
-    marginTop: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-  },
-  weatherText: {
-    color: '#252a2e',
-    fontSize: 11,
-  },
   heroCard: {
     backgroundColor: '#fff4e9',
     borderColor: '#ffd7b9',
@@ -588,7 +1255,7 @@ homeRoot: {
     shadowRadius: 9,
   },
   roomIllustration: {
-    aspectRatio: 553 / 309,
+    aspectRatio: 1672 / 941,
     backgroundColor: '#ead9cb',
     borderRadius: 17,
     overflow: 'hidden',
@@ -597,6 +1264,10 @@ homeRoot: {
   roomHeroImage: {
     height: '100%',
     width: '100%',
+  },
+  airflowWebView: {
+    backgroundColor: 'transparent',
+    flex: 1,
   },
   airflowOverlay: {
     bottom: 0,
@@ -749,32 +1420,32 @@ homeRoot: {
   },
   categoryRow: {
     flexDirection: 'row',
-    gap: 4,
+    gap: 8,
     marginTop: 8,
     overflow: 'hidden',
   },
   category: {
     borderColor: '#f0bd99',
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   categoryActive: {
     backgroundColor: '#ff7b16',
-    borderRadius: 18,
+    borderRadius: 22,
     elevation: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   categoryActiveText: {
     color: '#fff',
-    fontSize: 8,
+    fontSize: 12,
     fontWeight: '800',
   },
   categoryText: {
     color: '#9e502b',
-    fontSize: 8,
+    fontSize: 12,
     fontWeight: '600',
   },
   sectionHeader: {
@@ -804,84 +1475,146 @@ homeRoot: {
     fontSize: 13,
   },
   deviceCardsRow: {
-    flexDirection: 'row',
-    gap: 10,
+    flexDirection: 'column',
+    gap: 12,
     marginTop: 11,
   },
-  deviceCard: {
-    backgroundColor: '#fff8f1',
-    borderColor: '#f6bd91',
-    borderRadius: 18,
-    borderWidth: 1.2,
-    flex: 1,
-    minHeight: 118,
-    overflow: 'hidden',
-    padding: 10,
+  deviceCardShell: {
+    minHeight: 172,
     position: 'relative',
   },
-  deviceCardCopy: {
-    paddingRight: 48,
+  deviceCard: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    borderRadius: 24,
+    minHeight: 172,
+    overflow: 'hidden',
+    padding: 13,
+    position: 'relative',
+  },
+  deviceCardTapTarget: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 1,
+  },
+  deviceCardBackgroundImage: {
+    borderRadius: 24,
+  },
+  deviceImageStage: {
+    alignItems: 'center',
+    bottom: 7,
+    height: 152,
+    justifyContent: 'flex-end',
+    left: 5,
+    position: 'absolute',
+    width: 116,
+  },
+  deviceImageHalo: {
+    backgroundColor: '#fffaf0',
+    borderColor: '#ffd18d',
+    borderRadius: 70,
+    borderWidth: 1,
+    bottom: 0,
+    height: 34,
+    position: 'absolute',
+    width: 108,
+  },
+  deviceCardContent: {
+    marginLeft: 116,
+    paddingRight: 24,
   },
   deviceTitle: {
-    color: '#151719',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  deviceModel: {
-    color: '#5c6063',
-    fontSize: 10,
-    marginTop: 3,
+    color: '#101316',
+    fontSize: 18,
+    fontWeight: '900',
   },
   activeBadge: {
     alignItems: 'center',
     alignSelf: 'flex-start',
     backgroundColor: '#e3f4e3',
-    borderRadius: 9,
+    borderRadius: 16,
     flexDirection: 'row',
-    marginTop: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   activeDot: {
     backgroundColor: '#32aa5a',
-    borderRadius: 4,
-    height: 7,
-    marginRight: 4,
-    width: 7,
+    borderRadius: 5,
+    height: 10,
+    marginRight: 6,
+    width: 10,
   },
   activeDotOff: {
     backgroundColor: '#b8aaa0',
   },
   activeText: {
     color: '#2c8c4c',
-    fontSize: 10,
+    fontSize: 12,
+    fontWeight: '700',
   },
-  deviceMetric: {
-    color: '#4e5355',
-    fontSize: 10,
-    marginTop: 7,
+  deviceMetricsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 12,
   },
-  deviceMode: {
-    color: '#4e5355',
-    fontSize: 10,
-    marginTop: 1,
+  deviceMetricCard: {
+    backgroundColor: '#fffaf4',
+    borderRadius: 14,
+    flex: 1,
+    minHeight: 54,
+    paddingHorizontal: 7,
+    paddingVertical: 7,
   },
-  deviceModeStrong: {
-    color: '#232729',
-    fontWeight: '800',
-  },
-  deviceIcon: {
+  deviceMetricLabelRow: {
     alignItems: 'center',
-    backgroundColor: '#eeeae3',
-    borderColor: '#d6d0c7',
-    borderRadius: 10,
-    borderWidth: 1,
-    height: 40,
-    justifyContent: 'center',
-    position: 'absolute',
-    right: 12,
-    top: 15,
-    width: 27,
+    flexDirection: 'row',
+  },
+  deviceMetricIcon: {
+    color: '#ff8119',
+    fontSize: 16,
+    fontWeight: '800',
+    marginRight: 3,
+  },
+  deviceMetricLabel: {
+    color: '#55585a',
+    fontSize: 10,
+  },
+  deviceMetricValue: {
+    color: '#17191a',
+    fontSize: 17,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  deviceMetricValueRow: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  deviceMetricUnit: {
+    color: '#45484a',
+    fontSize: 9,
+    fontWeight: '600',
+  },
+  fanBars: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: 3,
+    height: 20,
+    marginLeft: 4,
+  },
+  fanBar: {
+    borderRadius: 2,
+    width: 5,
+  },
+  fanBarActive: {
+    backgroundColor: '#ff8119',
+  },
+  fanBarInactive: {
+    backgroundColor: '#ffd1a0',
+  },
+  deviceProductImage: {
+    height: 145,
+    width: 104,
   },
   deviceIconOff: {
     opacity: 0.55,
@@ -906,25 +1639,40 @@ homeRoot: {
   },
   powerButton: {
     alignItems: 'center',
-    backgroundColor: '#ff881f',
-    borderColor: '#ffd0a7',
-    borderRadius: 22,
-    borderWidth: 5,
-    bottom: 10,
-    elevation: 4,
-    height: 38,
+    backgroundColor: 'transparent',
+    height: 56,
     justifyContent: 'center',
     position: 'absolute',
-    right: 10,
-    width: 38,
+    right: 8,
+    top: 8,
+    width: 56,
+    zIndex: 3,
+  },
+  powerButtonImage: {
+    height: 56,
+    width: 56,
+  },
+  deviceCardArrow: {
+    alignItems: 'center',
+    backgroundColor: '#fffaf4',
+    borderRadius: 22,
+    bottom: 13,
+    height: 42,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 13,
+    width: 42,
+    zIndex: 3,
+  },
+  deviceCardArrowText: {
+    color: '#c76a1c',
+    fontSize: 34,
+    fontWeight: '300',
+    lineHeight: 36,
+    marginTop: -4,
   },
   powerButtonPending: {
     opacity: 0.55,
-  },
-  powerText: {
-    color: '#fff',
-    fontSize: 20,
-    fontWeight: '700',
   },
   airflowAnimation: {
     backgroundColor: '#fff3e8',

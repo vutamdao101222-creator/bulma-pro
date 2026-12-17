@@ -12,8 +12,8 @@ class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     WindowCompat.setDecorFitsSystemWindows(window, true)
-    window.statusBarColor = Color.rgb(255, 248, 242)
-    window.navigationBarColor = Color.WHITE
+    window.statusBarColor = Color.rgb(254, 248, 245)
+    window.navigationBarColor = Color.rgb(254, 248, 245)
   }
 
   /**
