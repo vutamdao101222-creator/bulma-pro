@@ -1,0 +1,68 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        "profile": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['uid', 'name', 'email']) && newData.child('uid').val() === $uid"
+        },
+        "devices": {
+          "$deviceId": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": false
+          }
+        }
+      }
+    },
+    "devices": {
+      "$deviceId": {
+        "info": {
+          ".read": "auth != null && (root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member')",
+          ".write": false
+        },
+        "connection": {
+          ".read": "auth != null && (root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member')",
+          ".write": "auth != null && auth.token.kind === 'device' && auth.token.deviceId === $deviceId && auth.uid === ('device:' + $deviceId)",
+          ".validate": "newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()"
+        },
+        "reported": {
+          ".read": "auth != null && (root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member')",
+          ".write": "auth != null && auth.token.kind === 'device' && auth.token.deviceId === $deviceId && auth.uid === ('device:' + $deviceId)",
+          ".validate": "newData.hasChildren(['power', 'mode', 'fanLevel', 'led', 'childLock', 'pm1_0']) && newData.child('power').isBoolean() && newData.child('mode').val() >= 0 && newData.child('mode').val() <= 2 && newData.child('fanLevel').val() >= 1 && newData.child('fanLevel').val() <= 3 && newData.child('led').isBoolean() && newData.child('childLock').isBoolean() && newData.child('pm1_0').isNumber()"
+        },
+        "commands": {
+          ".indexOn": ["status", "expiresAt"],
+          "$commandId": {
+            ".read": "auth != null && ((root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member') || (auth.token.kind === 'device' && auth.token.deviceId === $deviceId && auth.uid === ('device:' + $deviceId)))",
+            ".write": "(auth != null && (root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member') && !data.exists() && newData.child('status').val() === 'pending' && newData.child('requestedBy').val() === auth.uid && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now && newData.child('expiresAt').val() <= now + 120000 && ((newData.child('type').val() === 'power' && newData.child('value').isBoolean()) || (newData.child('type').val() === 'mode' && newData.child('value').isNumber() && newData.child('value').val() >= 0 && newData.child('value').val() <= 2) || (newData.child('type').val() === 'fanLevel' && newData.child('value').isNumber() && newData.child('value').val() >= 1 && newData.child('value').val() <= 3) || (newData.child('type').val() === 'led' && newData.child('value').isBoolean()) || (newData.child('type').val() === 'childLock' && newData.child('value').isBoolean()))) || (auth != null && auth.token.kind === 'device' && auth.token.deviceId === $deviceId && auth.uid === ('device:' + $deviceId) && data.exists() && newData.child('requestedBy').val() === data.child('requestedBy').val() && newData.child('type').val() === data.child('type').val() && newData.child('value').val() === data.child('value').val() && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'received' || newData.child('status').val() === 'applied' || newData.child('status').val() === 'failed' || newData.child('status').val() === 'expired' || newData.child('status').val() === 'unknown'))",
+            ".validate": "newData.hasChildren(['type', 'value', 'requestedBy', 'createdAt', 'expiresAt', 'status']) && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'received' || newData.child('status').val() === 'applied' || newData.child('status').val() === 'failed' || newData.child('status').val() === 'expired' || newData.child('status').val() === 'unknown')"
+          }
+        },
+        "members": {
+          "$uid": {
+            ".read": "auth != null && (root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member')",
+            ".write": false
+          }
+        },
+        "settings": {
+          ".read": "auth != null && (root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner' || root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'member')",
+          ".write": "auth != null && root.child('devices').child($deviceId).child('members').child(auth.uid).child('role').val() === 'owner'",
+          ".validate": "newData.hasChildren(['heartbeatSeconds']) && newData.child('heartbeatSeconds').isNumber() && newData.child('heartbeatSeconds').val() >= 30 && newData.child('heartbeatSeconds').val() <= 300"
+        }
+      }
+    },
+    "invitations": {
+      "$inviteId": {
+        ".read": false,
+        ".write": false
+      }
+    },
+    "deviceRegistry": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}

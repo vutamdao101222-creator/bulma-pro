@@ -6,7 +6,7 @@
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "ios:clear-prebuild-caches": "rm -rf $HOME/Library/Caches/ReactNative",
-    "postinstall": "node scripts/patch-rnfb-database.cjs",
+    "postinstall": "node scripts/patch-rnfb-database.cjs && node scripts/patch-rn-zeroconf.cjs",
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest"
@@ -21,14 +21,17 @@
     "lucide-react-native": "^1.92.0",
     "react": "19.3.0",
     "react-native": "0.89.0",
+    "react-native-ble-plx": "^3.5.1",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-svg": "^15.16.2",
-    "react-native-webview": "^14.0.1"
+    "react-native-webview": "^14.0.1",
+    "react-native-zeroconf": "^1.0.0-rc.3"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@babel/preset-env": "^7.25.3",
     "@babel/runtime": "^7.25.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@react-native-community/cli": "21.1.2",
     "@react-native/babel-preset": "0.89.0",
     "@react-native/community-cli-plugin": "0.89.0",

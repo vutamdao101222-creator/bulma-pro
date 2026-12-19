@@ -99,7 +99,7 @@ function Control({device,user,onBack}:Props) {
   },[onBack]);
 
   const {pending} = feedback;
-  const actualMode = readMode(device.fanLevel);
+  const actualMode = readMode(device);
   const [last,setLast] = useState<Level>(typeof actualMode === 'number' ? actualMode : 2);
   useEffect(() => { if (typeof actualMode === 'number') setLast(actualMode); },[actualMode]);
   // UI intent is deliberately independent from the first Firebase snapshot.
@@ -123,20 +123,20 @@ function Control({device,user,onBack}:Props) {
     : knownPower ? device.power : localPower ?? true;
   const running = device.online && visualPower;
   const ledIntent = pending.led?.target;
-  const lockIntent = pending.lock?.target;
+  const lockIntent = pending.childLock?.target;
   const led = ledIntent?.key === 'led' ? ledIntent.value : device.led ?? localLed;
-  const lock = lockIntent?.key === 'lock' ? lockIntent.value : device.childLock ?? localLock;
-  const guarded = Boolean(pending.power || pending.lock || lock);
+  const lock = lockIntent?.key === 'childLock' ? lockIntent.value : device.childLock ?? localLock;
+  const guarded = Boolean(pending.power || pending.childLock || lock);
   const {phase,motion} = useMotion(!sheet && !reduce,running);
   const filter = typeof device.filterLife === 'number' && device.filterLife >= 0 && device.filterLife <= 100
     ? device.filterLife : undefined;
   const name = device.name.trim() && device.name !== device.id ? device.name : 'Bulma Max';
-  const waiting = pending.power ?? pending.lock ?? pending.mode ?? pending.led;
+  const waiting = pending.power ?? pending.childLock ?? pending.mode ?? pending.led;
   const status = !device.online ? 'Ngoại tuyến'
     : pending.power ? (visualPower ? 'Đang bật…' : 'Đang tắt…') : running ? 'Đang bật' : 'Đã tắt';
   const detail = !device.online ? 'Kiểm tra kết nối của máy' : !knownPower ? 'Đang hiển thị trạng thái tạm thời'
     : pending.power ? 'Lệnh nguồn'
-    : pending.lock ? (lock ? 'Đang bật khóa trẻ em…' : 'Đang mở khóa…')
+    : pending.childLock ? (lock ? 'Đang bật khóa trẻ em…' : 'Đang mở khóa…')
     : device.childLock ? 'Khóa trẻ em đang bật' : running ? describe(mode) : 'Chạm nút nguồn để bật';
   const message = waiting ? (waiting.phase === 'sending' ? 'Đang gửi' : 'Chờ máy') : '';
   const powerDisabled = !device.online || guarded;
@@ -154,7 +154,7 @@ function Control({device,user,onBack}:Props) {
   },[queue]);
   const changeLock = useCallback((value:boolean) => {
     setLocalLock(value);
-    queue.request({key:'lock',value});
+    queue.request({key:'childLock',value});
   },[queue]);
   const settings = useCallback(() => setSheet('settings'),[]);
   const close = () => setSheet(undefined);
@@ -162,7 +162,7 @@ function Control({device,user,onBack}:Props) {
     <ScrollView style={s.root} contentContainerStyle={s.center} showsVerticalScrollIndicator={false}
       removeClippedSubviews
       onLayout={event => {const measured = event.nativeEvent.layout.width; if (measured > 0) setContainer(measured);}}>
-      <Hero width={width} name={name} online={device.online} pm25={device.pm25} running={running}
+      <Hero width={width} name={name} online={device.online} pm1_0={device.pm1_0} running={running}
         phase={phase} onBack={onBack} onSettings={settings}/>
       <View style={[s.panel,{width,marginTop:-width*.035,paddingHorizontal:pad}]}>
         <View style={s.top}>
@@ -186,7 +186,7 @@ function Control({device,user,onBack}:Props) {
           <ChevronRight size={17} color="#777f87"/>
         </Pressable>
         <Toggle kind="led" motion={motion} disabled={!running || guarded} busy={!!pending.led} value={led} onChange={changeLed}/>
-        <Toggle kind="lock" motion={motion} disabled={!device.online || !!pending.power} busy={!!pending.lock}
+        <Toggle kind="lock" motion={motion} disabled={!device.online || !!pending.power} busy={!!pending.childLock}
           value={lock} onChange={changeLock}/>
         <Pressable style={s.row} accessibilityRole="button" android_ripple={{color:'#0000000a'}} onPressIn={() => setSheet('filter')}>
           <View style={s.icon}><Layers color={ink} size={22} strokeWidth={1.7}/></View>

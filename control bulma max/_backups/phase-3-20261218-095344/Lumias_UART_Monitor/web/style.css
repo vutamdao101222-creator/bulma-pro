@@ -1,0 +1,257 @@
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f3f6fb;
+    color: #202b3c;
+}
+
+.container {
+    width: min(100% - 32px, 1000px);
+    margin: 30px auto;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.header h1 {
+    font-size: 28px;
+    letter-spacing: 2px;
+    color: #5146d8;
+}
+
+.header p {
+    color: #7b8494;
+    margin-top: 5px;
+}
+
+.connection {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 15px;
+    border-radius: 30px;
+    background: white;
+    font-size: 13px;
+}
+
+.dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #9ca3af;
+}
+
+.connection.online .dot {
+    background: #16a36a;
+}
+
+.connection.offline .dot {
+    background: #dc5555;
+}
+
+.device-card,
+.control-card,
+.metric-card {
+    background: white;
+    border: 1px solid #e7eaf0;
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 18px;
+    box-shadow: 0 4px 16px rgba(30, 45, 70, 0.04);
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.eyebrow {
+    color: #8993a3;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1.2px;
+    margin-bottom: 8px;
+}
+
+.section-heading h2,
+.control-card h2 {
+    font-size: 19px;
+}
+
+.status-label {
+    color: #777f8d;
+    font-size: 12px;
+    background: #f1f3f7;
+    padding: 8px 12px;
+    border-radius: 20px;
+}
+
+.power-area {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 30px;
+    padding-top: 24px;
+    border-top: 1px solid #edf0f4;
+}
+
+.power-area h2 {
+    font-size: 32px;
+    margin-top: 5px;
+}
+
+.power-button {
+    background: #5146d8;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 15px 24px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.power-button:disabled,
+.control-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.metric-card {
+    margin: 0;
+    padding: 19px;
+}
+
+.metric-card span,
+.metric-card small {
+    display: block;
+    color: #7b8494;
+    font-size: 12px;
+}
+
+.metric-card strong {
+    display: block;
+    font-size: 25px;
+    margin: 12px 0;
+}
+
+.control-card h2 {
+    margin-bottom: 20px;
+}
+
+.button-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.control-button,
+.refresh-button {
+    border: 1px solid #dfe3ec;
+    background: #f7f8fc;
+    color: #3e4657;
+    border-radius: 9px;
+    padding: 12px 22px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.control-button:hover,
+.refresh-button:hover {
+    border-color: #5146d8;
+    color: #5146d8;
+}
+
+.current-setting {
+    margin-top: 16px;
+    color: #7b8494;
+    font-size: 13px;
+}
+
+.current-setting strong {
+    color: #30394a;
+}
+
+.setting-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 15px 0;
+    border-top: 1px solid #edf0f4;
+}
+
+.setting-row small {
+    display: block;
+    color: #8993a3;
+    margin-top: 5px;
+}
+
+.refresh-button {
+    padding: 9px 15px;
+}
+
+.message {
+    color: #5146d8;
+    margin-top: 10px;
+    font-size: 13px;
+}
+
+#lastUpdate {
+    color: #8993a3;
+    font-size: 12px;
+}
+
+footer {
+    text-align: center;
+    color: #9aa2b0;
+    font-size: 12px;
+    padding: 20px;
+}
+
+@media (max-width: 650px) {
+    .container {
+        margin: 18px auto;
+    }
+
+    .metrics {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .device-card,
+    .control-card {
+        padding: 18px;
+    }
+
+    .power-area {
+        gap: 12px;
+    }
+
+    .power-button {
+        padding: 13px 15px;
+    }
+
+    .setting-row {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

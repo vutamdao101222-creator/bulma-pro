@@ -27,7 +27,7 @@ export async function upsertUserProfile(
   user: User,
   fields: ProfileFields = {},
 ) {
-  const profileRef = ref(database, `users/${user.uid}`);
+  const profileRef = ref(database, `users/${user.uid}/profile`);
   const snapshot = await get(profileRef);
   const existing = (snapshot.val() || {}) as Record<string, unknown>;
   const provider =

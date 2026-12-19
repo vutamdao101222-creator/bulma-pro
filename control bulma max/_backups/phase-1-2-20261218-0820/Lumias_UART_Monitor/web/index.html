@@ -1,0 +1,160 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumias Bulma Max - Điều khiển</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <!-- MQTT.js -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+</head>
+
+<body>
+    <div class="container">
+
+        <header class="header">
+            <div>
+                <h1>LUMIAS</h1>
+                <p>Bulma Max Air Purifier</p>
+            </div>
+
+            <div id="connection" class="connection offline">
+                <span class="dot"></span>
+                <span id="connectionText">Đang kết nối...</span>
+            </div>
+        </header>
+
+        <main>
+            <section class="device-card">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">THIẾT BỊ CỦA BẠN</p>
+                        <h2>Máy lọc không khí</h2>
+                    </div>
+                    <span id="deviceOnline" class="status-label">Chưa có dữ liệu</span>
+                </div>
+
+                <div class="power-area">
+                    <div>
+                        <p class="eyebrow">TRẠNG THÁI NGUỒN</p>
+                        <h2 id="powerState">--</h2>
+                    </div>
+
+                    <button id="powerButton" class="power-button"
+                            onclick="sendCommand('power')">
+                        <span id="powerButtonText">BẬT MÁY</span>
+                    </button>
+                </div>
+            </section>
+
+            <section class="metrics">
+                <div class="metric-card">
+                    <span>PM1.0</span>
+                    <strong id="pmValue">--</strong>
+                    <small>Giá trị MCU</small>
+                </div>
+
+                <div class="metric-card">
+                    <span>Chất lượng không khí</span>
+                    <strong id="airQuality">--</strong>
+                    <small>Air Quality</small>
+                </div>
+
+                <div class="metric-card">
+                    <span>Lỗi thiết bị</span>
+                    <strong id="fault">--</strong>
+                    <small>Fault status</small>
+                </div>
+
+                <div class="metric-card">
+                    <span>Tuổi thọ bộ lọc</span>
+                    <strong id="filterLife">--</strong>
+                    <small>Giá trị MCU (%)</small>
+                </div>
+            </section>
+
+            <section class="control-card">
+                <h2>Chế độ hoạt động</h2>
+
+                <div class="button-group">
+                    <button class="control-button"
+                            onclick="sendCommand('mode','auto')">Auto</button>
+
+                    <button class="control-button"
+                            onclick="sendCommand('mode','sleep')">Sleep</button>
+
+                    <button class="control-button"
+                            onclick="sendCommand('mode','fan')">Fan</button>
+                </div>
+
+                <p class="current-setting">
+                    Đang chọn: <strong id="modeState">--</strong>
+                </p>
+            </section>
+
+            <section class="control-card">
+                <h2>Tốc độ quạt</h2>
+
+                <div class="button-group">
+                    <button class="control-button"
+                            onclick="sendCommand('fan','low')">Low</button>
+
+                    <button class="control-button"
+                            onclick="sendCommand('fan','medium')">Medium</button>
+
+                    <button class="control-button"
+                            onclick="sendCommand('fan','high')">High</button>
+                </div>
+
+                <p class="current-setting">
+                    Tốc độ hiện tại: <strong id="fanState">--</strong>
+                </p>
+            </section>
+
+            <section class="control-card settings-card">
+                <h2>Cài đặt thiết bị</h2>
+
+                <div class="setting-row">
+                    <div>
+                        <strong>Đèn hiển thị</strong>
+                        <small id="lightState">Chưa xác định</small>
+                    </div>
+
+                    <button id="lightButton" class="control-button"
+                            onclick="sendCommand('light')">Đổi trạng thái</button>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <strong>Khóa phím vật lý</strong>
+                        <small id="lockState">Chưa xác định</small>
+                    </div>
+
+                    <button id="lockButton" class="control-button"
+                            onclick="sendCommand('lock')">Đổi trạng thái</button>
+                </div>
+            </section>
+
+            <section class="control-card">
+                <div class="section-heading">
+                    <h2>Thông tin kết nối</h2>
+                    <button class="refresh-button"
+                            onclick="requestStatus()">Làm mới</button>
+                </div>
+
+                <p id="lastUpdate">Chưa nhận dữ liệu từ thiết bị</p>
+                <p id="message" class="message">Đang khởi tạo...</p>
+            </section>
+        </main>
+
+        <footer>
+            Lumias Bulma Max Control System
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

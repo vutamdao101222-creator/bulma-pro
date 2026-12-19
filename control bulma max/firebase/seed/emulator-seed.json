@@ -1,0 +1,128 @@
+{
+  "users": {
+    "user-owner-001": {
+      "profile": {
+        "uid": "user-owner-001",
+        "name": "Owner One",
+        "email": "owner.one@example.test"
+      },
+      "devices": {
+        "bulma-max-001": {
+          "deviceId": "bulma-max-001",
+          "role": "owner",
+          "linkedAt": 1700000000000
+        },
+        "bulma-max-002": {
+          "deviceId": "bulma-max-002",
+          "role": "member",
+          "linkedAt": 1700000000000
+        }
+      }
+    },
+    "user-member-002": {
+      "profile": {
+        "uid": "user-member-002",
+        "name": "Member Two",
+        "email": "member.two@example.test"
+      },
+      "devices": {
+        "bulma-max-001": {
+          "deviceId": "bulma-max-001",
+          "role": "member",
+          "linkedAt": 1700000000000
+        },
+        "bulma-max-002": {
+          "deviceId": "bulma-max-002",
+          "role": "owner",
+          "linkedAt": 1700000000000
+        }
+      }
+    }
+  },
+  "devices": {
+    "bulma-max-001": {
+      "info": {
+        "deviceId": "bulma-max-001",
+        "name": "Lumias Bulma Max 001",
+        "model": "nwt.airp.lusair",
+        "protocol": "A5A5",
+        "ownerUid": "user-owner-001"
+      },
+      "connection": {
+        "online": true,
+        "lastSeen": 1700000000000,
+        "wifiRssi": -42
+      },
+      "reported": {
+        "power": false,
+        "mode": 0,
+        "fanLevel": 1,
+        "led": false,
+        "childLock": false,
+        "fault": false,
+        "airQuality": 0,
+        "pm1_0": 0,
+        "voc": 0,
+        "filterLife": 0,
+        "updatedAt": 1700000000000
+      },
+      "members": {
+        "user-owner-001": {"role": "owner", "joinedAt": 1700000000000},
+        "user-member-002": {"role": "member", "joinedAt": 1700000000000}
+      },
+      "settings": {"heartbeatSeconds": 60}
+    },
+    "bulma-max-002": {
+      "info": {
+        "deviceId": "bulma-max-002",
+        "name": "Lumias Bulma Max 002",
+        "model": "nwt.airp.lusair",
+        "protocol": "A5A5",
+        "ownerUid": "user-member-002"
+      },
+      "connection": {
+        "online": false,
+        "lastSeen": 1700000000000,
+        "wifiRssi": -55
+      },
+      "reported": {
+        "power": true,
+        "mode": 1,
+        "fanLevel": 2,
+        "led": true,
+        "childLock": false,
+        "fault": false,
+        "airQuality": 0,
+        "pm1_0": 0,
+        "voc": 0,
+        "filterLife": 0,
+        "updatedAt": 1700000000000
+      },
+      "members": {
+        "user-member-002": {"role": "owner", "joinedAt": 1700000000000},
+        "user-owner-001": {"role": "member", "joinedAt": 1700000000000}
+      },
+      "settings": {"heartbeatSeconds": 60}
+    }
+  },
+  "deviceRegistry": {
+    "bulma-max-001": {
+      "state": "claimed",
+      "ownerUid": "user-owner-001",
+      "authUid": "device:bulma-max-001",
+      "tokenHash": "seed-token-hash-001",
+      "accessVersion": 1,
+      "credentialVersion": 1,
+      "authRevoked": false
+    },
+    "bulma-max-002": {
+      "state": "claimed",
+      "ownerUid": "user-member-002",
+      "authUid": "device:bulma-max-002",
+      "tokenHash": "seed-token-hash-002",
+      "accessVersion": 1,
+      "credentialVersion": 1,
+      "authRevoked": false
+    }
+  }
+}

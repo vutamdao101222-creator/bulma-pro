@@ -10,28 +10,28 @@ type Props = {
   width:number;
   name:string;
   phase:Animated.Value;
-  pm25?:number;
+  pm1_0?:number;
   online:boolean;
   running:boolean;
   onBack:()=>void;
   onSettings:()=>void;
 };
 
-const Meter = memo(function Meter({width:w,phase,running,online,pm25}:Omit<Props,'name'|'onBack'|'onSettings'>) {
+const Meter = memo(function Meter({width:w,phase,running,online,pm1_0}:Omit<Props,'name'|'onBack'|'onSettings'>) {
   const rotate = useMemo(() => phase.interpolate({inputRange:[0,1],outputRange:['0deg','1080deg']}),[phase]);
-  const valid = running && typeof pm25 === 'number' && Number.isFinite(pm25) && pm25 >= 0;
-  const value = valid ? String(pm25).replace('.',',') : '—';
+  const valid = running && typeof pm1_0 === 'number' && Number.isFinite(pm1_0) && pm1_0 >= 0;
+  const value = valid ? String(pm1_0).replace('.',',') : '—';
   const label = !online ? 'Ngoại tuyến' : !running ? 'Tạm dừng' : valid ? 'Đang lọc' : 'Chờ dữ liệu';
   const size = .49*w;
   const ring = {width:size*1.12,height:size*1.12,left:-size*.06,top:-size*.06};
-  return <View accessible accessibilityLabel={'PM2.5 '+(valid ? value+' microgam trên mét khối, ':'')+label}
+  return <View accessible accessibilityLabel={'PM1.0 '+(valid ? value+' microgam trên mét khối, ':'')+label}
     style={[s.meter,{width:size,height:size,left:w*.024,top:w*.374}]}>
     {valid ? <>
       <Image source={glass} fadeDuration={0} style={[s.art,ring]}/>
       <Animated.Image source={glint} fadeDuration={0} renderToHardwareTextureAndroid
         style={[s.art,ring,{transform:[{rotate}]}]}/>
     </> : <View style={[s.placeholder,{width:size*.89,height:size*.89,borderRadius:size/2}]} />}
-    <Text allowFontScaling={false} style={[s.caption,{fontSize:w*.034}]}>PM2.5</Text>
+    <Text allowFontScaling={false} style={[s.caption,{fontSize:w*.034}]}>PM1.0</Text>
     <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
       style={[s.value,{fontSize:w*.135,lineHeight:w*.152,letterSpacing:-w*.006}]}>{value}</Text>
     {valid && <Text allowFontScaling={false} style={[s.unit,{fontSize:w*.033}]}>µg/m³</Text>}
@@ -42,7 +42,7 @@ const Meter = memo(function Meter({width:w,phase,running,online,pm25}:Omit<Props
   </View>;
 });
 
-export const Hero = memo(function Hero({width:w,name,phase,running,pm25,online,onBack,onSettings}:Props) {
+export const Hero = memo(function Hero({width:w,name,phase,running,pm1_0,online,onBack,onSettings}:Props) {
   const logoW = w*.30;
   const logoH = logoW*52/262;
   return <View style={{width:w,height:w*.98,overflow:'hidden',backgroundColor:'#f9f7f3'}}>
@@ -63,7 +63,7 @@ export const Hero = memo(function Hero({width:w,name,phase,running,pm25,online,o
         <Text maxFontSizeMultiplier={1.2} style={{color:'#30373e',fontSize:w*.035}}>{online ? 'Đã kết nối' : 'Mất kết nối'}</Text>
       </View>
     </View>
-    <Meter width={w} phase={phase} online={online} running={running} pm25={pm25}/>
+    <Meter width={w} phase={phase} online={online} running={running} pm1_0={pm1_0}/>
   </View>;
 });
 

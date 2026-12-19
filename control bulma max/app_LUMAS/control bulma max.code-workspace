@@ -1,12 +1,10 @@
 {
 	"folders": [
 		{
-			"name": "control bulma max",
 			"path": ".."
 		},
 		{
-			"name": "Be_Vietnam_Pro",
-			"path": "C:/Users/HLT IoT/Downloads/Be_Vietnam_Pro"
+			"path": "C:/Users/HLT IoT/Downloads/Lumias_UART_Monitor"
 		}
 	],
 	"settings": {}

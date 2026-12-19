@@ -4,7 +4,7 @@ export type Level = 1 | 2 | 3;
 export type Mode = Level | 'auto' | 'night';
 export type Intent =
   | {key: 'mode'; value: Mode}
-  | {key: 'power' | 'led' | 'lock'; value: boolean};
+  | {key: 'power' | 'led' | 'childLock'; value: boolean};
 export type WireCommand = {type: string; value: string | number | boolean};
 type Send = (type: string, value: WireCommand['value'], signal: AbortSignal) => Promise<unknown>;
 
@@ -15,7 +15,11 @@ export function commandFor(intent: Intent): WireCommand | undefined {
   if (intent.value === 'auto' || intent.value === 'night') return smartCommands[intent.value];
   return [1, 2, 3].includes(intent.value) ? {type:'fanLevel', value:intent.value} : undefined;
 }
-export function readMode(raw: LumiasDevice['fanLevel']): Mode | undefined {
+export function readMode(raw: LumiasDevice | LumiasDevice['fanLevel']): Mode | undefined {
+  if (typeof raw === 'object' && raw) {
+    if (raw.mode === 0 || raw.mode === 1 || raw.mode === 2) return raw.mode + 1 as Level;
+    raw = raw.fanLevel;
+  }
   const text = String(raw ?? '').toLowerCase().trim();
   if (text === 'auto' || text === 'night') return text;
   if (/^[123]$/.test(text)) return Number(text) as Level;
@@ -25,8 +29,8 @@ function hasPower(d: LumiasDevice) {
   return d.powerReported !== false && typeof d.power === 'boolean';
 }
 function report(d: LumiasDevice, key: Intent['key']) {
-  if (key === 'mode') return readMode(d.fanLevel);
-  if (key === 'lock') return d.childLock;
+  if (key === 'mode') return readMode(d);
+  if (key === 'childLock') return d.childLock;
   if (key === 'led') return d.led;
   return hasPower(d) ? d.power : undefined;
 }
@@ -87,12 +91,12 @@ class FieldQueue {
     const flight = this.active;
     if (!flight) return;
     const {key,value} = flight.target;
-    if (!next.online || (next.childLock && key !== 'lock') ||
+    if (!next.online || (next.childLock && key !== 'childLock') ||
         ((!next.power || !hasPower(next)) && (key === 'mode' || key === 'led'))) {
       this.finish('Trạng thái máy vừa thay đổi. Vui lòng kiểm tra lại.');
       return;
     }
-    // A PM2.5 update or a repeated snapshot is not an acknowledgement.
+    // A PM1.0 update or a repeated snapshot is not an acknowledgement.
     if (report(before,key) !== report(next,key)) {
       flight.observed = report(next,key) === value;
       if (flight.observed && flight.submitted) this.finish();
@@ -100,7 +104,7 @@ class FieldQueue {
   }
   private blocked(intent: Intent) {
     if (!this.device.online) return 'Máy đang ngoại tuyến.';
-    if (this.device.childLock && intent.key !== 'lock') return 'Tắt khóa trẻ em để điều khiển.';
+    if (this.device.childLock && intent.key !== 'childLock') return 'Tắt khóa trẻ em để điều khiển.';
     // A missing power report is common during the first subscription. It must
     // not block optimistic UI; only an explicit reported-off state blocks it.
     if ((intent.key === 'mode' || intent.key === 'led') && hasPower(this.device) && !this.device.power)
@@ -206,7 +210,7 @@ export class ControlQueue {
       else delete this.pending[key];
       publish({pending:this.pending,message});
     },expireMs);
-    this.lanes = {power:lane('power'),lock:lane('lock'),led:lane('led'),mode:lane('mode')};
+    this.lanes = {power:lane('power'),childLock:lane('childLock'),led:lane('led'),mode:lane('mode')};
   }
   resume() {
     this.disposed = false;
@@ -220,12 +224,12 @@ export class ControlQueue {
   sync(device: LumiasDevice) { Object.values(this.lanes).forEach(lane => lane.sync(device)); }
   request = (intent: Intent) => {
     if (this.disposed) return;
-    if (this.pending.power || this.pending.lock) {
+    if (this.pending.power || this.pending.childLock) {
       this.publish({pending:this.pending,message:'Đang chờ máy cập nhật nguồn hoặc khóa.'});
       return;
     }
     this.lanes[intent.key].request(intent);
     // A queued speed change must not be dispatched after the user turns off or locks the unit.
-    if (this.pending.power || this.pending.lock) this.lanes.mode.dropQueued();
+    if (this.pending.power || this.pending.childLock) this.lanes.mode.dropQueued();
   };
 }

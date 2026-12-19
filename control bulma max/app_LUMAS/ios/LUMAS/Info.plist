@@ -35,7 +35,15 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>LUMIAS cần quyền này trên iOS cũ để quét thiết bị Bluetooth gần bạn.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>LUMIAS dùng Bluetooth để ghép nối thiết bị Bulma Max gần bạn.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LUMIAS dùng mạng nội bộ để tìm thiết bị Bulma Max cùng Wi‑Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_http._tcp</string>
+	</array>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

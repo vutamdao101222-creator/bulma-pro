@@ -20,7 +20,9 @@ import {Ellipse, G, Path, Svg} from 'react-native-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StaticEmblem, Wordmark} from '../components/LumiasBrand';
 import {getDeviceImage} from '../config/deviceCatalog';
-import {linkDeviceToUser, LumiasDevice, sendPowerCommand, subscribeToUserDevices} from '../services/devices';
+import {linkDeviceToUser, LumiasDevice, removeDevice, sendPowerCommand, subscribeToUserDevices} from '../services/devices';
+import {discoverNearbyDevices, type DiscoveredDevice, type DiscoveryStatus} from '../services/provisioning';
+import DeviceProvisioningScreen from './DeviceProvisioningScreen';
 import BulmaMaxControlScreen from './BulmaMaxControlScreen';
 
 const directionalAirflowUri = 'file:///android_asset/directional-airflow.html';
@@ -344,8 +346,7 @@ function AirflowStream({d, duration, index}: {d: string; duration: number; index
 
 function DeviceCard({device, uid, onNotice, onOpenControl}: {device: LumiasDevice; uid: string; onNotice: (message: string) => void; onOpenControl: () => void}) {
   const [pending, setPending] = useState(false);
-  const [optimisticPower, setOptimisticPower] = useState<boolean | null>(null);
-  const active = optimisticPower ?? device.power;
+  const active = device.power;
   const isAir = device.kind === 'air';
   const productImage = getDeviceImage(device.model, device.name);
   const fanDisplay = device.fanLevel === undefined
@@ -356,9 +357,9 @@ function DeviceCard({device, uid, onNotice, onOpenControl}: {device: LumiasDevic
   const metrics = [
     {
       icon: Leaf,
-      label: 'PM2.5',
-      value: device.pm25 === undefined ? '—' : String(device.pm25),
-      unit: device.pm25 === undefined ? '' : 'µg/m³',
+      label: 'PM1.0',
+      value: device.pm1_0 === undefined ? '—' : String(device.pm1_0),
+      unit: device.pm1_0 === undefined ? '' : 'µg/m³',
       fanBars: 0,
     },
     {
@@ -370,10 +371,6 @@ function DeviceCard({device, uid, onNotice, onOpenControl}: {device: LumiasDevic
     },
   ];
 
-  useEffect(() => {
-    setOptimisticPower(null);
-  }, [device.power]);
-
   const togglePower = async () => {
     if (!device.online) {
       onNotice('Thiết bị đang ngoại tuyến, chưa thể gửi lệnh.');
@@ -384,8 +381,7 @@ function DeviceCard({device, uid, onNotice, onOpenControl}: {device: LumiasDevic
     setPending(true);
     try {
       await sendPowerCommand(uid, device.id, nextPower);
-      setOptimisticPower(nextPower);
-      onNotice(`Đã gửi lệnh ${nextPower ? 'bật' : 'tắt'} tới ${device.name}.`);
+      onNotice('Đang chờ thiết bị xác nhận trạng thái nguồn…');
     } catch {
       onNotice('Không gửi được lệnh. Hãy kiểm tra kết nối Firebase và thiết bị.');
     } finally {
@@ -483,12 +479,18 @@ function AddDeviceView({
   onHelp,
   onSearch,
   scanState,
+  discoveryMessage,
+  discoveredDevices,
+  onSelectDevice,
 }: {
   onBack: () => void;
   onScan: () => void;
   onHelp: () => void;
   onSearch: () => void;
   scanState: AddDeviceScanState;
+  discoveryMessage: string;
+  discoveredDevices: DiscoveredDevice[];
+  onSelectDevice: (device: DiscoveredDevice) => void;
 }) {
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView<{}>>(null);
@@ -555,11 +557,140 @@ function AddDeviceView({
         }}
         style={styles.addDeviceInteractionLayer}
       />
+      {(scanState === 'scanning' || discoveryMessage || discoveredDevices.length > 0) ? (
+        <View pointerEvents="box-none" style={styles.discoveryStatusLayer}>
+          {discoveryMessage ? <View style={styles.discoveryStatusCard}><Text style={styles.discoveryStatusText}>{discoveryMessage}</Text></View> : null}
+          {discoveredDevices.length > 0 ? <View style={styles.discoveryResultsCard}>
+            <Text style={styles.discoveryResultsTitle}>Thiết bị đã phát hiện</Text>
+            {discoveredDevices.map(device => <Pressable key={device.key} onPress={() => onSelectDevice(device)} style={styles.discoveryResultRow}>
+              <View style={styles.discoveryResultText}><Text style={styles.discoveryResultName}>{device.advertisedName}</Text><Text style={styles.discoveryResultMeta}>{device.transport === 'ble' ? 'Bluetooth BLE' : 'Wi‑Fi nội bộ · mDNS'}</Text></View>
+              <ChevronRight color="#ff7b16" size={22} />
+            </Pressable>)}
+          </View> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 type HomeTab = 'home' | 'devices' | 'scenes' | 'stats' | 'profile';
+
+function DeviceListView({
+  devices,
+  user,
+  onBack,
+  onOpenControl,
+  onResetWifi,
+  onNotice,
+}: {
+  devices: LumiasDevice[];
+  user: User;
+  onBack: () => void;
+  onOpenControl: (deviceId: string) => void;
+  onResetWifi: (deviceId: string) => void;
+  onNotice: (message: string) => void;
+}) {
+  const [removingId, setRemovingId] = useState<string>();
+  const [message, setMessage] = useState('');
+  const remove = (device: LumiasDevice) => {
+    Alert.alert(
+      'Gỡ thiết bị?',
+      `Gỡ ${device.name} khỏi danh sách thiết bị của tài khoản này?`,
+      [
+        {text: 'Hủy', style: 'cancel'},
+        {text: 'Gỡ thiết bị', style: 'destructive', onPress: () => {
+          setRemovingId(device.id);
+          void removeDevice(device.id).then(() => {
+            setMessage('Đã gỡ thiết bị khỏi tài khoản.');
+            onNotice('Đã gỡ thiết bị khỏi tài khoản.');
+          }).catch(error => {
+            const errorMessage = error instanceof Error && /permission|unauthenticated/i.test(error.message)
+              ? 'Bạn không có quyền gỡ thiết bị này.'
+              : 'Không thể gỡ thiết bị. Hãy thử lại khi có mạng.';
+            setMessage(errorMessage);
+            onNotice(errorMessage);
+          }).finally(() => setRemovingId(undefined));
+        }},
+      ],
+    );
+  };
+
+  return (
+    <View style={styles.deviceListRoot}>
+      <View style={styles.deviceListHeader}>
+        <Pressable accessibilityLabel="Quay lại trang chủ" onPress={onBack} style={styles.deviceListBack}>
+          <Text style={styles.deviceListBackText}>‹</Text>
+        </Pressable>
+        <Text style={styles.deviceListTitle}>Thiết bị của tôi</Text>
+        <View style={styles.deviceListHeaderSpacer} />
+      </View>
+      {message ? <Pressable onPress={() => setMessage('')} style={styles.deviceListMessage}><Text style={styles.deviceListMessageText}>{message}</Text></Pressable> : null}
+      <ScrollView contentContainerStyle={styles.deviceListContent} showsVerticalScrollIndicator={false}>
+        <Text style={styles.deviceListSummary}>{devices.length} thiết bị trong tài khoản {user.displayName?.trim() || user.email || ''}</Text>
+        {devices.length === 0 ? (
+          <View style={styles.deviceListEmpty}><Text style={styles.deviceListEmptyTitle}>Chưa có thiết bị</Text><Text style={styles.deviceListEmptyText}>Các thiết bị được ghép nối sẽ xuất hiện ở đây.</Text></View>
+        ) : devices.map(device => (
+          <View key={device.id} style={styles.deviceListCard}>
+            <View style={styles.deviceListCardMain}>
+              <Image source={getDeviceImage(device.model, device.name)} resizeMode="contain" style={styles.deviceListImage} />
+              <View style={styles.deviceListInfo}>
+                <Text numberOfLines={1} style={styles.deviceListName}>{device.name}</Text>
+                <Text style={styles.deviceListModel}>{device.model}</Text>
+                <View style={styles.deviceListStatusRow}><View style={[styles.deviceListStatusDot, !device.online && styles.deviceListStatusDotOff]} /><Text style={styles.deviceListStatus}>{device.online ? 'Đang kết nối' : 'Ngoại tuyến'}</Text></View>
+              </View>
+            </View>
+            <View style={styles.deviceListActions}>
+              <Pressable onPress={() => onOpenControl(device.id)} style={styles.deviceListPrimary}><Text style={styles.deviceListPrimaryText}>Điều khiển</Text></Pressable>
+              {device.role === 'owner' ? <Pressable onPress={() => onResetWifi(device.id)} style={styles.deviceListReset}><Text style={styles.deviceListResetText}>Đặt lại Wi‑Fi</Text></Pressable> : null}
+              <Pressable disabled={removingId === device.id} onPress={() => remove(device)} style={styles.deviceListDanger}><Text style={styles.deviceListDangerText}>{removingId === device.id ? 'Đang gỡ…' : 'Gỡ thiết bị'}</Text></Pressable>
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function ManualDeviceLinkModal({
+  visible,
+  value,
+  busy,
+  onChange,
+  onCancel,
+  onSubmit,
+}: {
+  visible: boolean;
+  value: string;
+  busy: boolean;
+  onChange: (value: string) => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <Modal animationType="fade" transparent visible={visible} onRequestClose={onCancel}>
+      <View style={styles.manualLinkOverlay}>
+        <View style={styles.manualLinkCard}>
+          <Text style={styles.manualLinkTitle}>Liên kết thiết bị</Text>
+          <Text style={styles.manualLinkDescription}>Nhập Device ID đã có trong Firebase Realtime Database.</Text>
+          <TextInput
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!busy}
+            onChangeText={onChange}
+            placeholder="Ví dụ: bulma-max-001"
+            placeholderTextColor="#aa9b93"
+            style={styles.manualLinkInput}
+            value={value}
+          />
+          <View style={styles.manualLinkActions}>
+            <Pressable disabled={busy} onPress={onCancel} style={styles.manualLinkCancel}><Text style={styles.manualLinkCancelText}>Hủy</Text></Pressable>
+            <Pressable disabled={busy || !value.trim()} onPress={onSubmit} style={[styles.manualLinkSubmit, (busy || !value.trim()) && styles.manualLinkSubmitDisabled]}><Text style={styles.manualLinkSubmitText}>{busy ? 'Đang liên kết…' : 'Liên kết'}</Text></Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 function HomeScreen({user}: {user: User}) {
   const insets = useSafeAreaInsets();
@@ -571,16 +702,21 @@ function HomeScreen({user}: {user: User}) {
   const [notice, setNotice] = useState('');
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
   const [scanState, setScanState] = useState<AddDeviceScanState>('idle');
-  const scanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [manualLinkOpen, setManualLinkOpen] = useState(false);
-  const [deviceIdInput, setDeviceIdInput] = useState('');
-  const [linkingDevice, setLinkingDevice] = useState(false);
+  const scanStopRef = useRef<(() => void) | null>(null);
+  const [discoveredDevices, setDiscoveredDevices] = useState<DiscoveredDevice[]>([]);
+  const [discoveryMessage, setDiscoveryMessage] = useState('');
   const [controlDeviceId, setControlDeviceId] = useState<string | null>(null);
+  const [pendingControlId, setPendingControlId] = useState<string | null>(null);
+  const [provisioningDevice, setProvisioningDevice] = useState<DiscoveredDevice | null>(null);
+  const [resetWifiTargetId, setResetWifiTargetId] = useState<string | null>(null);
+  const [manualLinkOpen, setManualLinkOpen] = useState(false);
+  const [manualDeviceId, setManualDeviceId] = useState('');
+  const [manualLinking, setManualLinking] = useState(false);
   const displayName = user.displayName?.trim() || user.email?.split('@')[0] || 'bạn';
   const shortName = displayName.split(' ').slice(-1)[0];
   const hasDevices = devices.length > 0;
   const airDevice = devices.find(device => device.kind === 'air');
-  const pm25 = airDevice?.pm25 === undefined ? '—' : `${airDevice.pm25} µg/m³`;
+  const pm1_0 = airDevice?.pm1_0 === undefined ? '—' : `${airDevice.pm1_0} µg/m³`;
   const temperature = airDevice?.temperature === undefined ? '—' : `${airDevice.temperature}°C`;
 
   const showNotice = (message: string) => {
@@ -588,10 +724,8 @@ function HomeScreen({user}: {user: User}) {
   };
 
   const clearScanTimeout = () => {
-    if (scanTimeoutRef.current) {
-      clearTimeout(scanTimeoutRef.current);
-      scanTimeoutRef.current = null;
-    }
+    scanStopRef.current?.();
+    scanStopRef.current = null;
   };
 
   useEffect(() => clearScanTimeout, []);
@@ -614,43 +748,66 @@ function HomeScreen({user}: {user: User}) {
   }, [user.uid]);
 
   useEffect(() => {
+    if (pendingControlId && devices.some(device => device.id === pendingControlId)) {
+      setControlDeviceId(pendingControlId);
+      setPendingControlId(null);
+    }
     if (controlDeviceId && !devices.some(device => device.id === controlDeviceId)) {
       setControlDeviceId(null);
     }
-  }, [controlDeviceId, devices]);
+  }, [controlDeviceId, devices, pendingControlId]);
 
   const openAddDevice = () => {
     clearScanTimeout();
     setScanState('idle');
-    setDeviceIdInput('');
-    setManualLinkOpen(false);
+    setDiscoveredDevices([]);
+    setDiscoveryMessage('');
     setAddDeviceOpen(true);
   };
 
   const startNearbyScan = () => {
     clearScanTimeout();
     setScanState('scanning');
-    scanTimeoutRef.current = setTimeout(() => {
-      scanTimeoutRef.current = null;
-      setScanState('notFound');
-      Alert.alert('Không tìm thấy thiết bị', 'Không phát hiện thiết bị Lumias nào trong 30 giây. Bấm OK để quay lại màn quét, sau đó bấm “Dò” để thử lại.');
-    }, 30000);
+    setDiscoveredDevices([]);
+    setDiscoveryMessage('Đang kiểm tra Bluetooth và quyền truy cập mạng…');
+    void discoverNearbyDevices(
+      device => setDiscoveredDevices(previous => previous.some(item => item.key === device.key) ? previous : [...previous, device]),
+      (status: DiscoveryStatus) => {
+        setDiscoveryMessage(status.message);
+        if ((status.state === 'unsupported' || status.state === 'permission-denied') && !discoveredDevices.length) setScanState('notFound');
+      },
+    ).then(stop => { scanStopRef.current = stop; });
   };
 
-  const linkDevice = async () => {
-    setLinkingDevice(true);
+  const selectDiscoveredDevice = (device: DiscoveredDevice) => {
+    clearScanTimeout();
+    if (!device.provisioningAvailable) {
+      Alert.alert('Không thể cấu hình thiết bị', 'Thiết bị này chưa quảng bá giao thức provisioning BLE Lumias.');
+      return;
+    }
+    setProvisioningDevice(device);
+  };
+
+  const submitManualLink = async () => {
+    const deviceId = manualDeviceId.trim();
+    if (!deviceId || manualLinking) return;
+    setManualLinking(true);
     try {
-      await linkDeviceToUser(user.uid, deviceIdInput);
+      await linkDeviceToUser(user.uid, deviceId);
       setManualLinkOpen(false);
-      setAddDeviceOpen(false);
-      showNotice(`Đã liên kết thiết bị ${deviceIdInput.trim()}.`);
+      setManualDeviceId('');
+      showNotice('Đã liên kết thiết bị từ Firebase Realtime Database.');
     } catch (error) {
-      const code = error instanceof Error ? error.message : '';
-      showNotice(code === 'DEVICE_NOT_FOUND'
-        ? 'Không tìm thấy deviceId này trong Firebase.'
-        : 'Không thể liên kết thiết bị. Hãy kiểm tra quyền Firebase.');
+      const message = error instanceof Error && error.message === 'DEVICE_NOT_FOUND'
+        ? 'Không tìm thấy Device ID trong Firebase.'
+        : error instanceof Error && error.message === 'DEVICE_ALREADY_CLAIMED'
+          ? 'Thiết bị đã được tài khoản khác liên kết.'
+          : error instanceof Error && error.message === 'PAIRING_REQUIRED'
+            ? 'Hãy ở gần thiết bị và ghép nối bằng Bluetooth trước khi liên kết.'
+            : 'Không thể liên kết thiết bị. Hãy kiểm tra quyền Firebase.';
+      showNotice(message);
     } finally {
-      setLinkingDevice(false);
+      setManualLinking(false);
     }
   };
 
@@ -658,6 +815,28 @@ function HomeScreen({user}: {user: User}) {
 
   if (controlDevice) {
     return <BulmaMaxControlScreen device={controlDevice} onBack={() => setControlDeviceId(null)} user={user} />;
+  }
+
+  if (provisioningDevice) {
+    return <DeviceProvisioningScreen
+      user={user}
+      device={provisioningDevice}
+      resetExisting={Boolean(resetWifiTargetId)}
+      expectedDeviceId={resetWifiTargetId || undefined}
+      onBack={() => { setProvisioningDevice(null); setResetWifiTargetId(null); }}
+      onComplete={deviceId => {
+        setProvisioningDevice(null);
+        setResetWifiTargetId(null);
+        setAddDeviceOpen(false);
+        setActiveTab('home');
+        if (devices.some(item => item.id === deviceId)) setControlDeviceId(deviceId);
+        else setPendingControlId(deviceId);
+      }}
+    />;
+  }
+
+  if (activeTab === 'devices') {
+    return <DeviceListView devices={devices} user={user} onBack={() => setActiveTab('home')} onOpenControl={deviceId => { setControlDeviceId(deviceId); setActiveTab('home'); }} onResetWifi={deviceId => { setResetWifiTargetId(deviceId); setActiveTab('home'); setDiscoveredDevices([]); setDiscoveryMessage(''); setAddDeviceOpen(true); startNearbyScan(); }} onNotice={showNotice} />;
   }
 
   if (addDeviceOpen) {
@@ -671,11 +850,19 @@ function HomeScreen({user}: {user: User}) {
           }}
           onHelp={() => Alert.alert('Trợ giúp thêm thiết bị', 'Đặt điện thoại gần thiết bị Lumias rồi bấm Quét để thêm. Hệ thống sẽ dò tối đa 30 giây.')}
           onScan={startNearbyScan}
-          onSearch={() => {
-            setAddDeviceOpen(false);
-            setManualLinkOpen(true);
-          }}
+          onSearch={() => setManualLinkOpen(true)}
           scanState={scanState}
+          discoveryMessage={discoveryMessage}
+          discoveredDevices={discoveredDevices}
+          onSelectDevice={selectDiscoveredDevice}
+        />
+        <ManualDeviceLinkModal
+          busy={manualLinking}
+          onCancel={() => { if (!manualLinking) setManualLinkOpen(false); }}
+          onChange={setManualDeviceId}
+          onSubmit={() => { void submitManualLink(); }}
+          value={manualDeviceId}
+          visible={manualLinkOpen}
         />
       </View>
     );
@@ -810,10 +997,10 @@ function HomeScreen({user}: {user: User}) {
           <View style={styles.environmentSection}>
             <View style={styles.sectionTitleRow}><View style={styles.sectionBar} /><Text style={styles.sectionTitle}>Môi trường sống</Text></View>
             <View style={styles.environmentCard}>
-              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Chất lượng không khí</Text><Text style={styles.gaugeArc}>◜</Text><Text style={styles.gaugeGood}>{airDevice?.pm25 === undefined ? '—' : 'Tốt'}</Text><Text style={styles.gaugeValue}>{pm25}</Text></View>
+              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Chất lượng không khí</Text><Text style={styles.gaugeArc}>◜</Text><Text style={styles.gaugeGood}>{airDevice?.pm1_0 === undefined ? '—' : 'Tốt'}</Text><Text style={styles.gaugeValue}>{pm1_0}</Text></View>
               <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Nhiệt độ</Text><Thermometer color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{temperature}</Text></View>
               <View style={styles.environmentItem}><Text style={styles.environmentLabel}>Mức quạt</Text><Fan color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{airDevice?.fanLevel ?? '—'}</Text></View>
-              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>PM2.5</Text><Leaf color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{pm25}</Text></View>
+              <View style={styles.environmentItem}><Text style={styles.environmentLabel}>PM1.0</Text><Leaf color="#ef7e2e" size={21} strokeWidth={2} /><Text style={styles.gaugeValue}>{pm1_0}</Text></View>
             </View>
           </View>
         ) : null}
@@ -840,31 +1027,14 @@ function HomeScreen({user}: {user: User}) {
           </Pressable>
         ))}
       </View>
-      <Modal
-        animationType="fade"
-        transparent
+      <ManualDeviceLinkModal
+        busy={manualLinking}
+        onCancel={() => { if (!manualLinking) setManualLinkOpen(false); }}
+        onChange={setManualDeviceId}
+        onSubmit={() => { void submitManualLink(); }}
+        value={manualDeviceId}
         visible={manualLinkOpen}
-        onRequestClose={() => setManualLinkOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.addDeviceModal}>
-            <Text style={styles.modalTitle}>Liên kết thiết bị thủ công</Text>
-            <Text style={styles.modalSub}>Chỉ nhập deviceId đang có trong Firebase khi bạn muốn liên kết thủ công.</Text>
-            <TextInput
-              autoCapitalize="none"
-              autoCorrect={false}
-              onChangeText={setDeviceIdInput}
-              placeholder="Ví dụ: bulma-max-001"
-              placeholderTextColor="#a79a91"
-              style={styles.deviceIdInput}
-              value={deviceIdInput}
-            />
-            <View style={styles.modalActions}>
-              <Pressable onPress={() => setManualLinkOpen(false)} style={styles.modalCancel}><Text style={styles.modalCancelText}>Hủy</Text></Pressable>
-              <Pressable disabled={linkingDevice} onPress={linkDevice} style={styles.modalConfirm}><Text style={styles.modalConfirmText}>{linkingDevice ? 'Đang liên kết…' : 'Liên kết'}</Text></Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      />
     </View>
   );
 }
@@ -874,6 +1044,47 @@ homeRoot: {
     backgroundColor: '#fff8f2',
     flex: 1,
   },
+  deviceListRoot: {backgroundColor: '#fff8f2', flex: 1},
+  deviceListHeader: {alignItems: 'center', flexDirection: 'row', paddingHorizontal: 14, paddingTop: 18, paddingBottom: 10},
+  deviceListBack: {alignItems: 'center', height: 46, justifyContent: 'center', width: 46},
+  deviceListBackText: {color: '#241912', fontSize: 42, fontWeight: '300', lineHeight: 42},
+  deviceListTitle: {color: '#161311', flex: 1, fontSize: 22, fontWeight: '900', textAlign: 'center'},
+  deviceListHeaderSpacer: {width: 46},
+  deviceListMessage: {backgroundColor: '#fff0e3', borderColor: '#ffc59d', borderRadius: 14, borderWidth: 1, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 8},
+  deviceListMessageText: {color: '#ad531f', fontSize: 12, fontWeight: '700', textAlign: 'center'},
+  deviceListContent: {paddingHorizontal: 16, paddingBottom: 30},
+  deviceListSummary: {color: '#765f53', fontSize: 13, marginBottom: 12, textAlign: 'center'},
+  deviceListEmpty: {alignItems: 'center', backgroundColor: '#fffdfb', borderColor: '#f3cfb4', borderRadius: 20, borderWidth: 1, marginTop: 20, padding: 24},
+  deviceListEmptyTitle: {color: '#271810', fontSize: 18, fontWeight: '800'},
+  deviceListEmptyText: {color: '#75675f', fontSize: 14, marginTop: 7, textAlign: 'center'},
+  deviceListCard: {backgroundColor: '#fffdfb', borderColor: '#f3c49f', borderRadius: 22, borderWidth: 1, marginBottom: 12, padding: 14},
+  deviceListCardMain: {alignItems: 'center', flexDirection: 'row'},
+  deviceListImage: {height: 82, width: 70},
+  deviceListInfo: {flex: 1, marginLeft: 12},
+  deviceListName: {color: '#171312', fontSize: 17, fontWeight: '900'},
+  deviceListModel: {color: '#766b64', fontSize: 12, marginTop: 3},
+  deviceListStatusRow: {alignItems: 'center', flexDirection: 'row', marginTop: 9},
+  deviceListStatusDot: {backgroundColor: '#2eaf58', borderRadius: 5, height: 10, marginRight: 6, width: 10},
+  deviceListStatusDotOff: {backgroundColor: '#aaa09a'},
+  deviceListStatus: {color: '#4e514f', fontSize: 12},
+  deviceListActions: {borderTopColor: '#f0ded2', borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 9, marginTop: 12, paddingTop: 11},
+  deviceListPrimary: {backgroundColor: '#ff7b16', borderRadius: 14, flex: 1, paddingVertical: 10},
+  deviceListPrimaryText: {color: '#fff', fontSize: 13, fontWeight: '800', textAlign: 'center'},
+  deviceListReset: {borderColor: '#efc09e', borderRadius: 14, borderWidth: 1, flex: 1, paddingVertical: 10},
+  deviceListResetText: {color: '#a95726', fontSize: 12, fontWeight: '800', textAlign: 'center'},
+  deviceListDanger: {borderColor: '#e9a681', borderRadius: 14, borderWidth: 1, flex: 1, paddingVertical: 10},
+  deviceListDangerText: {color: '#b14d27', fontSize: 13, fontWeight: '800', textAlign: 'center'},
+  manualLinkOverlay: {alignItems: 'center', backgroundColor: 'rgba(24, 16, 12, 0.44)', flex: 1, justifyContent: 'center', padding: 22},
+  manualLinkCard: {backgroundColor: '#fffaf7', borderRadius: 24, padding: 22, width: '100%'},
+  manualLinkTitle: {color: '#211612', fontSize: 22, fontWeight: '900'},
+  manualLinkDescription: {color: '#6f625b', fontSize: 14, lineHeight: 20, marginTop: 8},
+  manualLinkInput: {borderColor: '#efad7b', borderRadius: 14, borderWidth: 1, color: '#241812', fontSize: 16, marginTop: 18, paddingHorizontal: 14, paddingVertical: 12},
+  manualLinkActions: {flexDirection: 'row', gap: 10, justifyContent: 'flex-end', marginTop: 18},
+  manualLinkCancel: {borderColor: '#efad7b', borderRadius: 14, borderWidth: 1, paddingHorizontal: 18, paddingVertical: 11},
+  manualLinkCancelText: {color: '#a4552b', fontSize: 14, fontWeight: '800'},
+  manualLinkSubmit: {backgroundColor: '#ff7b16', borderRadius: 14, paddingHorizontal: 18, paddingVertical: 11},
+  manualLinkSubmitDisabled: {opacity: 0.45},
+  manualLinkSubmitText: {color: '#fff', fontSize: 14, fontWeight: '800'},
   addDeviceRoot: {
     backgroundColor: '#fef8f5',
     flex: 1,
@@ -898,6 +1109,63 @@ homeRoot: {
     top: 0,
     zIndex: 20,
   },
+  discoveryStatusLayer: {
+    alignItems: 'center',
+    bottom: 22,
+    left: 18,
+    position: 'absolute',
+    right: 18,
+    zIndex: 30,
+  },
+  discoveryStatusCard: {
+    backgroundColor: '#fffdfb',
+    borderColor: '#ffd9bd',
+    borderRadius: 16,
+    borderWidth: 1,
+    elevation: 5,
+    marginBottom: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    shadowColor: '#d98a45',
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    width: '100%',
+  },
+  discoveryStatusText: {
+    color: '#5a4e47',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  discoveryResultsCard: {
+    backgroundColor: '#fffdfb',
+    borderColor: '#ffc995',
+    borderRadius: 18,
+    borderWidth: 1,
+    elevation: 7,
+    maxHeight: 190,
+    padding: 12,
+    shadowColor: '#d98a45',
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    width: '100%',
+  },
+  discoveryResultsTitle: {
+    color: '#19110d',
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 5,
+  },
+  discoveryResultRow: {
+    alignItems: 'center',
+    borderTopColor: '#f2dfd2',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    minHeight: 48,
+    paddingVertical: 5,
+  },
+  discoveryResultText: {flex: 1},
+  discoveryResultName: {color: '#261a14', fontSize: 14, fontWeight: '700'},
+  discoveryResultMeta: {color: '#75675f', fontSize: 12, marginTop: 2},
   addDeviceBackHotspot: {
     height: '100%',
     left: '0%',
@@ -1926,67 +2194,6 @@ homeRoot: {
   addDeviceText: {
     color: '#fff',
     fontSize: 11,
-    fontWeight: '800',
-  },
-  modalBackdrop: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(34, 25, 20, 0.42)',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  addDeviceModal: {
-    backgroundColor: '#fffaf6',
-    borderRadius: 22,
-    padding: 20,
-    width: '100%',
-  },
-  modalTitle: {
-    color: '#3a2418',
-    fontSize: 20,
-    fontWeight: '900',
-  },
-  modalSub: {
-    color: '#6f625b',
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 7,
-  },
-  deviceIdInput: {
-    borderColor: '#f0b98d',
-    borderRadius: 12,
-    borderWidth: 1,
-    color: '#2e2b29',
-    fontSize: 15,
-    marginTop: 16,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-    justifyContent: 'flex-end',
-    marginTop: 16,
-  },
-  modalCancel: {
-    borderColor: '#f0b98d',
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  modalCancelText: {
-    color: '#a45a2d',
-    fontWeight: '700',
-  },
-  modalConfirm: {
-    backgroundColor: '#ff8120',
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  modalConfirmText: {
-    color: '#fff',
     fontWeight: '800',
   },
   environmentSection: {
